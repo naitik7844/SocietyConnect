@@ -29,6 +29,13 @@ Host SocietyConnect online for **$0** using:
    VALUES ('admin', 'you@example.com', '<paste-hash-here>', '9999999999', 1, 'Active');
    ```
    (Do **not** run `scripts/init_db.py` against the hosted DB: it drops/recreates the database and connects without TLS, which is meant for local MySQL only.)
+   **Easier / reliable alternative:** run the provided idempotent script locally, which executes all 22 `CREATE TABLE` statements and the role seed in order over TLS, then creates the Admin user:
+   ```powershell
+   $env:DATABASE_URL = "mysql+pymysql://<user>:<password>@<host>:4000/societyconnect?ssl-mode=REQUIRED"
+   $env:INIT_ADMIN_PASSWORD = "YourStrongPassword"
+   .\.venv\Scripts\python.exe scripts\init_remote_db.py
+   ```
+   Optional: `INIT_ADMIN_USERNAME` (default `admin`), `INIT_ADMIN_EMAIL` (default `admin@example.com`), `INIT_ADMIN_PHONE` (default `9999999999`). Re-running the script is safe: tables use `IF NOT EXISTS`, roles upsert, and an existing admin's password is updated.
 5. Copy your connection details. The app accepts a single `DATABASE_URL`:
    ```
    mysql+pymysql://<prefix>.<user>:<password>@<host>:4000/<database>?ssl-mode=REQUIRED
