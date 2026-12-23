@@ -1,0 +1,99 @@
+{% extends "layouts/base.html" %}
+
+{% block title %}Edit Bill #{{ bill.bill_number }} | SocietyConnect{% endblock %}
+
+{% block content %}
+<div class="content-body" style="padding: 24px; max-width: 800px; margin: 0 auto;">
+    <div style="margin-bottom: 24px;">
+        <a href="{{ url_for('billing.bill_details', bill_id=bill.id) }}" style="color: #64748b; text-decoration: none; font-size: 0.875rem; display: inline-flex; align-items: center; gap: 6px; margin-bottom: 8px;">
+            &larr; Back to Bill Details
+        </a>
+        <h1 style="font-size: 1.5rem; font-weight: 800; color: #0f172a; margin: 0;">Edit Bill #{{ bill.bill_number }}</h1>
+        <p style="color: #64748b; font-size: 0.875rem; margin: 4px 0 0 0;">
+            Only unpaid bills can have their terms and descriptions modified.
+        </p>
+    </div>
+
+    {% if bill.paid_amount > 0 %}
+    <div style="background: #fffbeb; border: 1px solid #fef3c7; border-radius: 8px; padding: 16px; margin-bottom: 24px; color: #b45309; font-size: 0.875rem;">
+        <strong>Notice:</strong> This bill has already received verified or partial payments (₹{{ "%.2f"|format(bill.paid_amount) }}). Major structural changes cannot be made to an actively paid bill.
+    </div>
+    {% endif %}
+
+    <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 28px; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
+        <form method="POST">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() if csrf_token else '' }}">
+
+            <!-- Read-only Summary -->
+            <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px; margin-bottom: 24px;">
+                <div>
+                    <span style="display: block; font-size: 0.75rem; font-weight: 700; color: #64748b; text-transform: uppercase;">Flat</span>
+                    <strong style="font-size: 0.95rem; color: #0f172a;">Flat {{ bill.flat.flat_number }}</strong>
+                </div>
+                <div>
+                    <span style="display: block; font-size: 0.75rem; font-weight: 700; color: #64748b; text-transform: uppercase;">Category</span>
+                    <strong style="font-size: 0.95rem; color: #0f172a;">{{ bill.category.name if bill.category else '-' }}</strong>
+                </div>
+                <div>
+                    <span style="display: block; font-size: 0.75rem; font-weight: 700; color: #64748b; text-transform: uppercase;">Total Amount</span>
+                    <strong style="font-size: 0.95rem; color: #0f172a;">₹{{ "%.2f"|format(bill.total_amount) }}</strong>
+                </div>
+            </div>
+
+            <!-- Bill Title -->
+            <div style="margin-bottom: 18px;">
+                <label style="display: block; font-size: 0.85rem; font-weight: 700; color: #334155; margin-bottom: 6px;">
+                    Bill Title <span style="color: #dc2626;">*</span>
+                </label>
+                <input type="text" name="title" value="{{ bill.title }}" required style="width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.9rem; box-sizing: border-box;">
+            </div>
+
+            <!-- Description -->
+            <div style="margin-bottom: 18px;">
+                <label style="display: block; font-size: 0.85rem; font-weight: 700; color: #334155; margin-bottom: 6px;">
+                    Description / Notes
+                </label>
+                <textarea name="description" rows="3" style="width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.9rem; box-sizing: border-box;">{{ bill.description or '' }}</textarea>
+            </div>
+
+            <!-- Due Date -->
+            <div style="margin-bottom: 18px;">
+                <label style="display: block; font-size: 0.85rem; font-weight: 700; color: #334155; margin-bottom: 6px;">
+                    Due Date <span style="color: #dc2626;">*</span>
+                </label>
+                <input type="date" name="due_date" value="{{ bill.due_date.strftime('%Y-%m-%d') }}" required style="width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.9rem; box-sizing: border-box;">
+            </div>
+
+            <!-- Late Fee Rules -->
+            <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin-bottom: 24px;">
+                <h4 style="font-size: 0.85rem; font-weight: 700; color: #0f172a; margin: 0 0 12px 0;">Late Payment Penalty Configuration</h4>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+                    <div>
+                        <label style="display: block; font-size: 0.8rem; font-weight: 600; color: #475569; margin-bottom: 6px;">Late Fee Type</label>
+                        <select name="late_fee_type" style="width: 100%; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; box-sizing: border-box;">
+                            <option value="None" {% if bill.late_fee_type == 'None' %}selected{% endif %}>No Late Fee</option>
+                            <option value="Fixed" {% if bill.late_fee_type == 'Fixed' %}selected{% endif %}>Fixed Amount (₹)</option>
+                            <option value="Percentage" {% if bill.late_fee_type == 'Percentage' %}selected{% endif %}>Percentage (%)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label style="display: block; font-size: 0.8rem; font-weight: 600; color: #475569; margin-bottom: 6px;">Rate / Amount</label>
+                        <input type="number" step="0.01" min="0" name="late_fee_rate" value="{{ bill.late_fee_rate or 0 }}" style="width: 100%; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; box-sizing: border-box;">
+                    </div>
+                </div>
+            </div>
+
+            <div style="display: flex; justify-content: flex-end; gap: 12px; border-top: 1px solid #f1f5f9; padding-top: 20px;">
+                <a href="{{ url_for('billing.bill_details', bill_id=bill.id) }}" style="padding: 10px 18px; border: 1px solid #cbd5e1; border-radius: 8px; color: #475569; text-decoration: none; font-weight: 600; font-size: 0.9rem;">
+                    Cancel
+                </a>
+                <button type="submit" style="padding: 10px 22px; background: #2563eb; color: #ffffff; border: none; border-radius: 8px; font-weight: 700; font-size: 0.9rem; cursor: pointer;">
+                    Save Changes
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+

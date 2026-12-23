@@ -1,25 +1,38 @@
-# Environments
+# Environments & Secrets
 .venv/
 venv/
-.env
 env/
 ENV/
 env.bak/
 venv.bak/
+.env
+.env.local
+.env.*.local
 
-# Byte-compiled / optimized / DLL files
+# Python Byte-compiled & Cache files
 __pycache__/
-*.pyc
 *.py[cod]
 *$py.class
+*.so
+.pytest_cache/
+.coverage
+htmlcov/
 
-# IDE files
+# Operating System & IDE
+.DS_Store
+Thumbs.db
 .vscode/
 .idea/
-.DS_Store
+*.sublime-project
+*.sublime-workspace
 
-# Databases
+# Databases & Backups
 *.db
+*.sqlite
+*.sqlite3
+backups/*.sql
+!backups/.gitkeep
+!backups/README.md
 
 # Flask instance folder
 instance/
@@ -27,4 +40,5 @@ instance/
 # Static uploads
 static/uploads/*
 !static/uploads/.gitkeep
-
+app/static/uploads/*
+!app/static/uploads/.gitkeep

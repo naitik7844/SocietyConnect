@@ -78,10 +78,49 @@ class TestVercelStorageConfig(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.headers.get('Location'), '/')
 
+    def _authenticated_admin_client(self, app):
+        """Create an in-memory Admin user and return a logged-in test client."""
+        from app.models import db, User, Role
+
+        with app.app_context():
+            db.create_all()
+            role = Role(name='Admin', description='Administrator')
+            db.session.add(role)
+            db.session.commit()
+            admin = User(
+                username='upload_admin',
+                email='upload_admin@test.com',
+                role_id=role.id,
+                status='Active',
+            )
+            admin.set_password('AdminPass123!')
+            db.session.add(admin)
+            db.session.commit()
+
+        client = app.test_client()
+        res = client.post(
+            '/auth/login',
+            data={'username': 'upload_admin', 'password': 'AdminPass123!'},
+            follow_redirects=False,
+        )
+        self.assertEqual(res.status_code, 302)
+        return client
+
+    def test_uploads_route_requires_authentication(self):
+        """Anonymous visitors must not be able to fetch uploaded files."""
+        app = create_app(TestConfig)
+        client = app.test_client()
+        response = client.get('/uploads/payment_proofs/anything.png')
+        self.assertEqual(response.status_code, 302)
+        self.assertIn('/auth/login', response.headers.get('Location', ''))
+
     def test_uploads_route_404_for_missing_file(self):
         """The /uploads/<filename> route returns 404 for nonexistent files."""
         app = create_app(TestConfig)
-        client = app.test_client()
+        with app.app_context():
+            from app.models import db
+            db.create_all()
+        client = self._authenticated_admin_client(app)
         response = client.get('/uploads/nonexistent_test_image.png')
         self.assertEqual(response.status_code, 404)
 
@@ -96,10 +135,11 @@ class TestVercelStorageConfig(unittest.TestCase):
         with open(test_path, 'w', encoding='utf-8') as f:
             f.write('society connect test content')
 
-        client = app.test_client()
+        client = self._authenticated_admin_client(app)
         response = client.get(f'/uploads/{test_filename}')
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data.decode('utf-8'), 'society connect test content')
+        self.assertEqual(response.headers.get('X-Content-Type-Options'), 'nosniff')
         response.close()
 
         # Clean up test file safely

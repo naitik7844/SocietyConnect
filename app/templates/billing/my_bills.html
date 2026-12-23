@@ -1,0 +1,760 @@
+{% extends 'layouts/dashboard_base.html' %}
+
+{% block title %}My Bills & Payments | SocietyConnect{% endblock %}
+
+{% block content %}
+<div class="table-header-row" style="flex-wrap: wrap; gap: 1rem; align-items: center; margin-bottom: 1.5rem;">
+    <div>
+        <h1 class="table-title" style="font-size: 1.85rem;">My Bills & Payments</h1>
+        <p style="color: var(--text-secondary); font-size: 0.9rem;">
+            {% if resident and resident.resident_type == 'Owner' %}
+                Flat Owner Portal — Manage owner assessments, property taxes, and shared flat utility bills
+            {% else %}
+                Resident Tenant Portal — Manage your assigned utility consumption and tenancy charges
+            {% endif %}
+            {% if flat %}
+                &bull; Flat <strong>{{ flat.flat_number }}</strong> ({{ flat.building.name }})
+            {% endif %}
+        </p>
+    </div>
+</div>
+
+<!-- Resident KPI Summary Cards -->
+<div class="card-grid" style="margin-bottom: 2rem;">
+    <div class="card">
+        <div class="card-header">
+            <span class="card-desc">My Assigned Bills</span>
+            <div class="card-icon stat-maintenance">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"></rect><line x1="2" y1="10" x2="22" y2="10"></line></svg>
+            </div>
+        </div>
+        <div class="card-value">{{ kpis.total_bills }}</div>
+        <span class="card-desc">Total Allocated: ₹{{ "{:,.2f}".format(kpis.total_allocated) }}</span>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <span class="card-desc">Outstanding Balance</span>
+            <div class="card-icon stat-payments">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+            </div>
+        </div>
+        <div class="card-value" style="color: {% if kpis.total_outstanding > 0 %}var(--danger, #B5473A){% else %}var(--success, #3F7A4A){% endif %};">
+            ₹{{ "{:,.2f}".format(kpis.total_outstanding) }}
+        </div>
+        <span class="card-desc">Due for payment</span>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <span class="card-desc">Total Paid</span>
+            <div class="card-icon stat-residents">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"></polyline></svg>
+            </div>
+        </div>
+        <div class="card-value" style="color: var(--success, #3F7A4A);">₹{{ "{:,.2f}".format(kpis.total_paid) }}</div>
+        <span class="card-desc">Settled & verified</span>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <span class="card-desc">Overdue Balance</span>
+            <div class="card-icon stat-complaints">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2"></polygon><line x1="12" y1="8" x2="12" y2="12"></line></svg>
+            </div>
+        </div>
+        <div class="card-value" style="color: #9A542E;">₹{{ "{:,.2f}".format(kpis.overdue_amount) }}</div>
+        <span class="card-desc">Past due date</span>
+    </div>
+</div>
+
+<!-- Status Filter Tabs -->
+<div style="display: flex; gap: 6px; margin-bottom: 1.5rem; background: var(--card-bg, #FFFFFF); padding: 6px; border-radius: 8px; border: 1px solid var(--border-color, #E5E7EB); width: fit-content;">
+    <a href="{{ url_for('billing.my_bills') }}" class="btn btn-sm {% if not current_status %}btn-primary{% else %}btn-secondary{% endif %}" style="padding: 4px 12px; font-size: 0.8rem; text-decoration: none;">All</a>
+    <a href="{{ url_for('billing.my_bills', status='Unpaid') }}" class="btn btn-sm {% if current_status == 'Unpaid' %}btn-primary{% else %}btn-secondary{% endif %}" style="padding: 4px 12px; font-size: 0.8rem; text-decoration: none;">Unpaid</a>
+    <a href="{{ url_for('billing.my_bills', status='Partially Paid') }}" class="btn btn-sm {% if current_status == 'Partially Paid' %}btn-primary{% else %}btn-secondary{% endif %}" style="padding: 4px 12px; font-size: 0.8rem; text-decoration: none;">Partially Paid</a>
+    <a href="{{ url_for('billing.my_bills', status='Overdue') }}" class="btn btn-sm {% if current_status == 'Overdue' %}btn-primary{% else %}btn-secondary{% endif %}" style="padding: 4px 12px; font-size: 0.8rem; text-decoration: none;">Overdue</a>
+    <a href="{{ url_for('billing.my_bills', status='Paid') }}" class="btn btn-sm {% if current_status == 'Paid' %}btn-primary{% else %}btn-secondary{% endif %}" style="padding: 4px 12px; font-size: 0.8rem; text-decoration: none;">Paid</a>
+</div>
+
+<!-- My Allocations Table -->
+<div class="table-container" style="margin-bottom: 2rem;">
+    <table class="custom-table">
+        <thead>
+            <tr>
+                <th>Bill & Number</th>
+                <th>Category</th>
+                <th>Period</th>
+                <th>My Share</th>
+                <th>Late Fee</th>
+                <th>Amount Paid</th>
+                <th>Balance Due</th>
+                <th>Due Date</th>
+                <th>Status</th>
+                <th style="text-align: right;">Action</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for a in allocations %}
+            <tr>
+                <td>
+                    <strong style="color: var(--text-primary); font-size: 0.95rem;">{{ a.bill.title }}</strong>
+                    <span style="display: block; font-size: 0.75rem; color: var(--text-muted);">
+                        #{{ a.bill.bill_number }} &bull; {{ a.recipient_role }} Share
+                    </span>
+                </td>
+                <td>
+                    <span style="font-weight: 500; font-size: 0.85rem;">{{ a.bill.category.name }}</span>
+                    <span style="display: block; font-size: 0.72rem; color: var(--text-muted);">{{ a.bill.category.category_type }}</span>
+                </td>
+                <td style="font-size: 0.85rem;">{{ a.bill.billing_period or '—' }}</td>
+                <td style="font-weight: 700;">
+                    ₹{{ "{:,.2f}".format(a.allocated_amount) }}
+                    {% if a.allocated_percentage %}
+                        <span style="display: block; font-size: 0.72rem; color: var(--text-muted); font-weight: normal;">({{ a.allocated_percentage }}%)</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if a.total_late_fees > 0 %}
+                        <span style="color: #9A542E; font-weight: 600;">+₹{{ "{:,.2f}".format(a.total_late_fees) }}</span>
+                    {% else %}
+                        <span style="color: var(--text-muted); font-size: 0.8rem;">₹0.00</span>
+                    {% endif %}
+                </td>
+                <td style="color: var(--success); font-weight: 600;">₹{{ "{:,.2f}".format(a.amount_paid) }}</td>
+                <td>
+                    {% if a.balance_due > 0 %}
+                        <strong style="color: var(--danger); font-size: 0.95rem;">₹{{ "{:,.2f}".format(a.balance_due) }}</strong>
+                    {% else %}
+                        <span style="color: var(--success); font-weight: 600;">Settled</span>
+                    {% endif %}
+                </td>
+                <td>
+                    <span style="font-size: 0.85rem; {% if a.is_overdue %}color: var(--danger); font-weight: 600;{% endif %}">
+                        {{ a.bill.due_date.strftime('%d-%b-%Y') }}
+                    </span>
+                    {% if a.is_overdue %}
+                        <span style="display: block; font-size: 0.7rem; color: var(--danger);">Overdue</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if a.status == 'Paid' %}
+                        <span class="badge badge-success">Paid</span>
+                    {% elif a.status == 'Overdue' %}
+                        <span class="badge badge-danger">Overdue</span>
+                    {% elif a.status == 'Partially Paid' %}
+                        <span class="badge badge-warning">Partial</span>
+                    {% elif a.status == 'Cancelled' %}
+                        <span class="badge badge-inactive">Cancelled</span>
+                    {% else %}
+                        <span class="badge badge-pending">Unpaid</span>
+                    {% endif %}
+                </td>
+                <td style="text-align: right;">
+                    <div style="display: inline-flex; gap: 6px; align-items: center;">
+                        {% if a.balance_due > 0 and a.status != 'Cancelled' %}
+                            <a href="{{ url_for('billing.checkout', allocation_id=a.id) }}" class="btn btn-primary btn-sm" style="padding: 4px 10px; font-size: 0.8rem; text-decoration: none; font-weight: 700; display: inline-flex; align-items: center; gap: 4px;">
+                                💳 Pay Now
+                            </a>
+                            <button type="button" class="btn btn-outline btn-sm" onclick="openPaymentModal({{ a.id }}, '{{ a.bill.title }}', '{{ a.bill.bill_number }}', '{{ a.balance_due }}')" style="padding: 4px 8px; font-size: 0.8rem;" title="Record manual bank slip or cash payment">
+                                Offline
+                            </button>
+                        {% endif %}
+                        <a href="{{ url_for('billing.bill_details', bill_id=a.bill_id) }}" class="btn btn-secondary btn-sm" style="padding: 4px 8px; font-size: 0.8rem;" title="View Bill">
+                            Details
+                        </a>
+                        <a href="{{ url_for('billing.printable_bill', bill_id=a.bill_id) }}" target="_blank" class="btn btn-outline btn-sm" style="padding: 4px 8px; font-size: 0.8rem;" title="Download PDF">
+                            PDF
+                        </a>
+                    </div>
+                </td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="10" style="text-align: center; color: var(--text-muted); padding: 3rem 0;">
+                    No bills currently assigned to your account.
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<!-- Payment Submission Modal -->
+<div id="paymentModal" class="modal" style="display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background: rgba(15, 23, 42, 0.6); backdrop-filter: blur(4px); overflow-y: auto; padding: 20px 10px;">
+    <div style="background: #FFFFFF; max-width: 660px; margin: 30px auto; padding: 24px 28px; border-radius: 16px; box-shadow: 0 20px 40px rgba(0,0,0,0.2); border: 1px solid #E2E8F0;">
+        <!-- Modal Header -->
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; padding-bottom: 16px; border-bottom: 1px solid #F1F5F9;">
+            <div>
+                <h3 style="margin: 0; color: #0F172A; font-size: 1.3rem; font-weight: 800;">Choose Payment Method</h3>
+                <span id="modalBillInfo" style="font-size: 0.85rem; color: #64748B; margin-top: 4px; display: block;">—</span>
+            </div>
+            <button type="button" onclick="closePaymentModal()" style="background: #F1F5F9; border: none; font-size: 1.25rem; width: 34px; height: 34px; border-radius: 50%; cursor: pointer; color: #64748B; display: flex; align-items: center; justify-content: center; transition: all 0.2s;" onmouseover="this.style.background='#E2E8F0'" onmouseout="this.style.background='#F1F5F9'">&times;</button>
+        </div>
+
+        <!-- Bill Balance Hero Card -->
+        <div style="background: linear-gradient(135deg, #F8FAFC 0%, #EEF2F6 100%); padding: 14px 18px; border-radius: 12px; margin: 18px 0; display: flex; justify-content: space-between; align-items: center; border: 1px solid #E2E8F0;">
+            <div>
+                <span style="font-size: 0.75rem; font-weight: 700; text-transform: uppercase; color: #64748B; letter-spacing: 0.05em;">Total Balance Due</span>
+                <div id="modalBalanceDueText" style="font-size: 1.4rem; font-weight: 800; color: #0F172A; font-family: 'JetBrains Mono', monospace; margin-top: 2px;">₹0.00</div>
+            </div>
+            <div style="text-align: right;">
+                <label style="font-size: 0.75rem; font-weight: 700; text-transform: uppercase; color: #64748B; letter-spacing: 0.05em; display: block; margin-bottom: 4px;">Amount to Pay (₹)</label>
+                <input type="number" step="0.01" min="1" name="amount_display" id="pay_amount_display" oninput="syncAmount(this.value)" style="width: 140px; padding: 6px 10px; border: 1px solid #CBD5E1; border-radius: 8px; font-weight: 800; font-size: 1.1rem; text-align: right; color: #059669; font-family: 'JetBrains Mono', monospace;" required>
+            </div>
+        </div>
+
+        <form id="paymentForm" method="POST" action="" enctype="multipart/form-data">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="amount" id="pay_amount">
+            <input type="hidden" name="payment_method" id="selected_payment_method" value="UPI">
+
+            <!-- Payment Methods Grid / Tabs -->
+            <label style="font-size: 0.8rem; font-weight: 700; color: #334155; text-transform: uppercase; letter-spacing: 0.05em; display: block; margin-bottom: 10px;">Select Payment Mode</label>
+            <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 20px;" id="methodPillsContainer">
+                <button type="button" class="pm-pill active" onclick="selectPaymentMethod('UPI')" data-method="UPI">
+                    <span style="font-size: 1.3rem;">⚡</span>
+                    <span class="pm-title">UPI & QR</span>
+                    <span class="pm-sub">GPay / PhonePe</span>
+                </button>
+                <button type="button" class="pm-pill" onclick="selectPaymentMethod('Credit Card')" data-method="Credit Card">
+                    <span style="font-size: 1.3rem;">💳</span>
+                    <span class="pm-title">Credit Card</span>
+                    <span class="pm-sub">Visa / Master</span>
+                </button>
+                <button type="button" class="pm-pill" onclick="selectPaymentMethod('Debit Card')" data-method="Debit Card">
+                    <span style="font-size: 1.3rem;">💳</span>
+                    <span class="pm-title">Debit Card</span>
+                    <span class="pm-sub">ATM / RuPay</span>
+                </button>
+                <button type="button" class="pm-pill" onclick="selectPaymentMethod('Net Banking')" data-method="Net Banking">
+                    <span style="font-size: 1.3rem;">🏛️</span>
+                    <span class="pm-title">Net Banking</span>
+                    <span class="pm-sub">All Indian Banks</span>
+                </button>
+                <button type="button" class="pm-pill" onclick="selectPaymentMethod('Bank Transfer')" data-method="Bank Transfer">
+                    <span style="font-size: 1.3rem;">🏦</span>
+                    <span class="pm-title">NEFT / IMPS</span>
+                    <span class="pm-sub">Direct Bank A/C</span>
+                </button>
+                <button type="button" class="pm-pill" onclick="selectPaymentMethod('Cheque')" data-method="Cheque">
+                    <span style="font-size: 1.3rem;">📝</span>
+                    <span class="pm-title">Cheque / DD</span>
+                    <span class="pm-sub">Drop Box</span>
+                </button>
+                <button type="button" class="pm-pill" onclick="selectPaymentMethod('Cash')" data-method="Cash">
+                    <span style="font-size: 1.3rem;">💵</span>
+                    <span class="pm-title">Cash</span>
+                    <span class="pm-sub">Office Counter</span>
+                </button>
+                <button type="button" class="pm-pill" onclick="selectPaymentMethod('Digital Wallet')" data-method="Digital Wallet">
+                    <span style="font-size: 1.3rem;">👛</span>
+                    <span class="pm-title">Wallets</span>
+                    <span class="pm-sub">Paytm / Amazon</span>
+                </button>
+            </div>
+
+            <!-- 1. UPI Method Panel -->
+            <div id="panel-UPI" class="pm-panel" style="display: block;">
+                <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; padding: 18px; margin-bottom: 16px;">
+                    <div style="display: flex; gap: 20px; align-items: center; flex-wrap: wrap;">
+                        <div style="background: #FFFFFF; padding: 10px; border-radius: 10px; border: 1px solid #CBD5E1; text-align: center; width: 110px;">
+                            <svg width="90" height="90" viewBox="0 0 100 100" fill="#0F172A">
+                                <path d="M10 10h30v30h-30z M15 15h20v20h-20z M20 20h10v10h-10z M60 10h30v30h-30z M65 15h20v20h-20z M70 20h10v10h-10z M10 60h30v30h-30z M15 65h20v20h-20z M20 70h10v10h-10z M50 15h5v15h-5z M50 40h10v10h-10z M40 50h20v10h-20z M60 60h10v10h-10z M80 60h10v20h-10z M70 80h20v10h-20z M50 70h10v20h-10z"/>
+                            </svg>
+                            <span style="font-size: 0.65rem; color: #64748B; font-weight: 700; display: block; margin-top: 4px;">Scan & Pay</span>
+                        </div>
+                        <div style="flex: 1; min-width: 200px;">
+                            <div style="font-size: 0.75rem; font-weight: 700; color: #64748B; text-transform: uppercase;">Society UPI ID (VPA)</div>
+                            <div style="display: flex; align-items: center; gap: 8px; margin: 6px 0 10px;">
+                                <code id="societyVpa" style="font-size: 1rem; font-weight: 700; color: #0284C7; background: #E0F2FE; padding: 4px 10px; border-radius: 6px; font-family: monospace;">greenmeadows@icici</code>
+                                <button type="button" onclick="copyToClipboard('greenmeadows@icici', 'copyVpaBtn')" id="copyVpaBtn" style="padding: 4px 10px; background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 6px; font-size: 0.75rem; font-weight: 600; cursor: pointer; color: #334155;">📋 Copy</button>
+                            </div>
+                            <div style="display: flex; gap: 8px; font-size: 0.75rem; color: #64748B;">
+                                <span>Accepted on:</span>
+                                <strong style="color: #0F172A;">Google Pay &bull; PhonePe &bull; Paytm &bull; BHIM &bull; Cred</strong>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
+                    <div>
+                        <label class="form-label" style="font-size: 0.8rem; font-weight: 600;">Your UPI ID (VPA) <span style="color: #94A3B8;">(Optional)</span></label>
+                        <input type="text" name="upi_id" placeholder="e.g. resident@okhdfcbank" class="form-control" style="font-size: 0.85rem;">
+                    </div>
+                    <div>
+                        <label class="form-label" style="font-size: 0.8rem; font-weight: 700;">UPI UTR / 12-Digit Reference No. <span style="color: #DC2626;">*</span></label>
+                        <input type="text" name="upi_ref" id="upi_ref" placeholder="e.g. 423456789012" class="form-control" style="font-size: 0.85rem; font-family: monospace;">
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. Card Method Panel (Credit & Debit Card) -->
+            <div id="panel-Card" class="pm-panel" style="display: none;">
+                <!-- Virtual Card Preview -->
+                <div style="background: linear-gradient(135deg, #1E293B 0%, #0F172A 100%); color: #FFFFFF; border-radius: 12px; padding: 18px 22px; margin-bottom: 16px; box-shadow: 0 8px 16px rgba(0,0,0,0.15); position: relative; overflow: hidden;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px;">
+                        <span style="font-size: 0.85rem; font-weight: 700; letter-spacing: 0.05em; color: #94A3B8;" id="cardTypeLabel">CREDIT / DEBIT CARD</span>
+                        <span id="cardBrandIcon" style="font-size: 1.1rem; font-weight: 800; color: #38BDF8; font-family: sans-serif;">VISA / MASTER</span>
+                    </div>
+                    <div id="cardNumPreview" style="font-size: 1.25rem; font-family: 'JetBrains Mono', monospace; letter-spacing: 2px; margin-bottom: 18px; color: #F8FAFC;">
+                        •••• •••• •••• ••••
+                    </div>
+                    <div style="display: flex; justify-content: space-between; font-size: 0.75rem;">
+                        <div>
+                            <span style="color: #94A3B8; text-transform: uppercase; font-size: 0.65rem; display: block;">Card Holder</span>
+                            <span id="cardHolderPreview" style="font-weight: 700; color: #FFFFFF; letter-spacing: 0.5px;">YOUR NAME</span>
+                        </div>
+                        <div>
+                            <span style="color: #94A3B8; text-transform: uppercase; font-size: 0.65rem; display: block;">Expires</span>
+                            <span id="cardExpiryPreview" style="font-weight: 700; color: #FFFFFF; font-family: monospace;">MM/YY</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
+                    <div style="grid-column: span 2;">
+                        <label class="form-label" style="font-size: 0.8rem; font-weight: 700;">Name on Card <span style="color: #DC2626;">*</span></label>
+                        <input type="text" name="card_holder" id="card_holder" placeholder="Full name as printed on card" class="form-control" oninput="updateCardPreview()" style="font-size: 0.85rem;">
+                    </div>
+                    <div style="grid-column: span 2;">
+                        <label class="form-label" style="font-size: 0.8rem; font-weight: 700;">Card Number <span style="color: #DC2626;">*</span></label>
+                        <input type="text" name="card_number" id="card_number" maxlength="19" placeholder="4532 •••• •••• ••••" class="form-control" oninput="formatCardNumber(this)" style="font-size: 0.95rem; font-family: monospace;">
+                    </div>
+                    <div>
+                        <label class="form-label" style="font-size: 0.8rem; font-weight: 700;">Expiry Date (MM/YY) <span style="color: #DC2626;">*</span></label>
+                        <input type="text" name="card_expiry" id="card_expiry" maxlength="5" placeholder="MM/YY" class="form-control" oninput="formatCardExpiry(this)" style="font-size: 0.85rem; font-family: monospace;">
+                    </div>
+                    <div>
+                        <label class="form-label" style="font-size: 0.8rem; font-weight: 700;">CVV / CVC <span style="color: #DC2626;">*</span></label>
+                        <input type="password" name="card_cvv" id="card_cvv" maxlength="4" placeholder="•••" class="form-control" style="font-size: 0.85rem; font-family: monospace;">
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. Net Banking Method Panel -->
+            <div id="panel-NetBanking" class="pm-panel" style="display: none;">
+                <label style="font-size: 0.75rem; font-weight: 700; color: #64748B; text-transform: uppercase; margin-bottom: 8px; display: block;">Popular Banks</label>
+                <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px;">
+                    <button type="button" class="nb-pill active" onclick="selectBank(this, 'HDFC Bank')">HDFC Bank</button>
+                    <button type="button" class="nb-pill" onclick="selectBank(this, 'State Bank of India')">State Bank of India</button>
+                    <button type="button" class="nb-pill" onclick="selectBank(this, 'ICICI Bank')">ICICI Bank</button>
+                    <button type="button" class="nb-pill" onclick="selectBank(this, 'Axis Bank')">Axis Bank</button>
+                    <button type="button" class="nb-pill" onclick="selectBank(this, 'Kotak Mahindra')">Kotak Mahindra</button>
+                    <button type="button" class="nb-pill" onclick="selectBank(this, 'Punjab National Bank')">Punjab National</button>
+                </div>
+
+                <div style="margin-bottom: 14px;">
+                    <label class="form-label" style="font-size: 0.8rem; font-weight: 700;">Or Select from Other Banks</label>
+                    <select name="bank_name" id="netbanking_bank_select" class="form-select" onchange="clearQuickBankPills()" style="font-size: 0.85rem;">
+                        <option value="HDFC Bank">HDFC Bank</option>
+                        <option value="State Bank of India">State Bank of India (SBI)</option>
+                        <option value="ICICI Bank">ICICI Bank</option>
+                        <option value="Axis Bank">Axis Bank</option>
+                        <option value="Kotak Mahindra Bank">Kotak Mahindra Bank</option>
+                        <option value="Punjab National Bank">Punjab National Bank</option>
+                        <option value="Bank of Baroda">Bank of Baroda</option>
+                        <option value="Canara Bank">Canara Bank</option>
+                        <option value="Union Bank of India">Union Bank of India</option>
+                        <option value="IndusInd Bank">IndusInd Bank</option>
+                        <option value="Yes Bank">Yes Bank</option>
+                        <option value="Federal Bank">Federal Bank</option>
+                        <option value="IDBI Bank">IDBI Bank</option>
+                        <option value="Bank of India">Bank of India</option>
+                        <option value="Central Bank of India">Central Bank of India</option>
+                        <option value="Indian Bank">Indian Bank</option>
+                        <option value="RBL Bank">RBL Bank</option>
+                        <option value="Standard Chartered Bank">Standard Chartered</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="form-label" style="font-size: 0.8rem; font-weight: 700;">Bank Transaction Reference / UTR Number <span style="color: #DC2626;">*</span></label>
+                    <input type="text" name="bank_ref" id="bank_ref" placeholder="e.g. NB784930129" class="form-control" style="font-size: 0.85rem; font-family: monospace;">
+                </div>
+            </div>
+
+            <!-- 4. Bank Transfer (NEFT / IMPS / RTGS) Panel -->
+            <div id="panel-BankTransfer" class="pm-panel" style="display: none;">
+                <div style="background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 12px; padding: 16px; margin-bottom: 14px;">
+                    <div style="font-size: 0.75rem; font-weight: 800; color: #1E293B; text-transform: uppercase; margin-bottom: 10px; display: flex; align-items: center; gap: 6px;">
+                        <span>🏛️</span> Official Society Beneficiary Account
+                    </div>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 0.85rem;">
+                        <div>
+                            <span style="color: #64748B; font-size: 0.75rem; display: block;">Beneficiary Name:</span>
+                            <strong style="color: #0F172A;">Green Meadows Housing Society</strong>
+                        </div>
+                        <div>
+                            <span style="color: #64748B; font-size: 0.75rem; display: block;">Bank & Branch:</span>
+                            <strong style="color: #0F172A;">HDFC Bank, Bengaluru Main</strong>
+                        </div>
+                        <div>
+                            <span style="color: #64748B; font-size: 0.75rem; display: block;">Account Number:</span>
+                            <div style="display: flex; align-items: center; gap: 6px;">
+                                <strong style="color: #0F172A; font-family: monospace;">50200098765432</strong>
+                                <button type="button" onclick="copyToClipboard('50200098765432', 'copyAccBtn')" id="copyAccBtn" style="padding: 2px 6px; font-size: 0.7rem; background: #FFF; border: 1px solid #CBD5E1; border-radius: 4px; cursor: pointer;">Copy</button>
+                            </div>
+                        </div>
+                        <div>
+                            <span style="color: #64748B; font-size: 0.75rem; display: block;">IFSC Code:</span>
+                            <div style="display: flex; align-items: center; gap: 6px;">
+                                <strong style="color: #0F172A; font-family: monospace;">HDFC0000240</strong>
+                                <button type="button" onclick="copyToClipboard('HDFC0000240', 'copyIfscBtn')" id="copyIfscBtn" style="padding: 2px 6px; font-size: 0.7rem; background: #FFF; border: 1px solid #CBD5E1; border-radius: 4px; cursor: pointer;">Copy</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="form-label" style="font-size: 0.8rem; font-weight: 700;">NEFT / RTGS / IMPS UTR Reference Number <span style="color: #DC2626;">*</span></label>
+                    <input type="text" name="neft_ref" id="neft_ref" placeholder="e.g. HDFCN26023849102" class="form-control" style="font-size: 0.85rem; font-family: monospace;">
+                </div>
+            </div>
+
+            <!-- 5. Cheque / Demand Draft Panel -->
+            <div id="panel-Cheque" class="pm-panel" style="display: none;">
+                <div style="background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 8px; padding: 12px 14px; margin-bottom: 14px; font-size: 0.8rem; color: #92400E;">
+                    <strong>Cheque Deposit Note:</strong> Please draw the cheque in favour of <strong>"Green Meadows Housing Society"</strong>. Write your Flat Number and Phone on the back and drop it in the Clubhouse drop-box.
+                </div>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                    <div>
+                        <label class="form-label" style="font-size: 0.8rem; font-weight: 700;">Cheque / DD Number <span style="color: #DC2626;">*</span></label>
+                        <input type="text" name="cheque_number" maxlength="10" placeholder="e.g. 000124" class="form-control" style="font-size: 0.85rem; font-family: monospace;">
+                    </div>
+                    <div>
+                        <label class="form-label" style="font-size: 0.8rem; font-weight: 700;">Cheque Date <span style="color: #DC2626;">*</span></label>
+                        <input type="date" name="cheque_date" class="form-control" style="font-size: 0.85rem;">
+                    </div>
+                    <div style="grid-column: span 2;">
+                        <label class="form-label" style="font-size: 0.8rem; font-weight: 700;">Issuing Bank & Branch <span style="color: #DC2626;">*</span></label>
+                        <input type="text" name="cheque_bank" placeholder="e.g. State Bank of India, Indiranagar Branch" class="form-control" style="font-size: 0.85rem;">
+                    </div>
+                </div>
+            </div>
+
+            <!-- 6. Cash at Counter Panel -->
+            <div id="panel-Cash" class="pm-panel" style="display: none;">
+                <div style="background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 12px; padding: 16px; margin-bottom: 14px;">
+                    <div style="font-size: 0.85rem; font-weight: 700; color: #0F172A; margin-bottom: 6px;">📍 Society Administrative Office</div>
+                    <p style="font-size: 0.8rem; color: #475569; margin: 0 0 10px; line-height: 1.5;">
+                        You can pay cash directly at the Accounts Counter, 1st Floor, Clubhouse. Office hours: <strong>Mon - Sat (9:00 AM - 6:00 PM)</strong>.
+                    </p>
+                    <div style="font-size: 0.75rem; color: #64748B;">
+                        An official physical receipt will be stamped upon receipt of cash.
+                    </div>
+                </div>
+
+                <div>
+                    <label class="form-label" style="font-size: 0.8rem; font-weight: 600;">Office Cash Receipt / Slip No. <span style="color: #94A3B8;">(Optional if paid at counter)</span></label>
+                    <input type="text" name="cash_receipt_no" placeholder="e.g. CASH-REC-2026-089" class="form-control" style="font-size: 0.85rem; font-family: monospace;">
+                </div>
+            </div>
+
+            <!-- 7. Digital Wallet Panel -->
+            <div id="panel-Wallet" class="pm-panel" style="display: none;">
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
+                    <div>
+                        <label class="form-label" style="font-size: 0.8rem; font-weight: 700;">Wallet Provider <span style="color: #DC2626;">*</span></label>
+                        <select name="wallet_name" class="form-select" style="font-size: 0.85rem;">
+                            <option value="Amazon Pay">Amazon Pay</option>
+                            <option value="Paytm Wallet">Paytm Wallet</option>
+                            <option value="PhonePe Wallet">PhonePe Wallet</option>
+                            <option value="MobiKwik">MobiKwik</option>
+                            <option value="Airtel Money">Airtel Money</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label" style="font-size: 0.8rem; font-weight: 700;">Linked Mobile Number <span style="color: #DC2626;">*</span></label>
+                        <input type="tel" name="wallet_phone" maxlength="10" placeholder="10-digit mobile number" class="form-control" style="font-size: 0.85rem;">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Optional Universal Reference (for override or general) -->
+            <input type="hidden" name="transaction_reference" id="main_transaction_ref">
+
+            <!-- Payment Proof / Attachment -->
+            <div style="margin-top: 18px; margin-bottom: 14px;">
+                <label class="form-label" for="payment_proof" style="font-size: 0.8rem; font-weight: 700; color: #334155;">
+                    📎 Upload Payment Screenshot / Receipt Proof <span style="color: #94A3B8; font-weight: 400;">(Optional)</span>
+                </label>
+                <input type="file" name="payment_proof" id="payment_proof" class="form-control" accept=".png,.jpg,.jpeg,.gif,.webp,.pdf" style="font-size: 0.85rem;">
+            </div>
+
+            <!-- Notes / Remarks -->
+            <div style="margin-bottom: 18px;">
+                <label class="form-label" for="notes" style="font-size: 0.8rem; font-weight: 700; color: #334155;">
+                    Notes / Remarks <span style="color: #94A3B8; font-weight: 400;">(Optional)</span>
+                </label>
+                <input type="text" name="notes" id="notes" class="form-control" placeholder="e.g. Paid from HDFC account ending in 4012" style="font-size: 0.85rem;">
+            </div>
+
+            <!-- Verification Notice Banner -->
+            <div style="background: #ECFDF5; border: 1px solid #A7F3D0; border-radius: 8px; padding: 10px 14px; margin-bottom: 20px; font-size: 0.75rem; color: #065F46; display: flex; align-items: center; gap: 8px;">
+                <span style="font-size: 1rem;">🛡️</span>
+                <span>Payments are verified by the society administration. Once approved, an official digital receipt is issued to your account.</span>
+            </div>
+
+            <!-- Action Buttons -->
+            <div style="display: flex; justify-content: flex-end; gap: 10px;">
+                <button type="button" class="btn btn-secondary" onclick="closePaymentModal()" style="padding: 9px 18px; font-size: 0.85rem; border-radius: 8px;">Cancel</button>
+                <button type="submit" class="btn btn-primary" id="btnSubmitPayment" style="padding: 9px 24px; font-size: 0.9rem; font-weight: 700; border-radius: 8px; background: #059669; border-color: #059669;">
+                    Submit Payment
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<style>
+.pm-pill {
+    background: #F8FAFC;
+    border: 1px solid #E2E8F0;
+    border-radius: 10px;
+    padding: 10px 6px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+}
+.pm-pill:hover {
+    background: #F1F5F9;
+    border-color: #CBD5E1;
+}
+.pm-pill.active {
+    background: #ECFDF5;
+    border-color: #10B981;
+    box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.2);
+}
+.pm-pill .pm-title {
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: #0F172A;
+    line-height: 1.2;
+}
+.pm-pill.active .pm-title {
+    color: #059669;
+}
+.pm-pill .pm-sub {
+    font-size: 0.65rem;
+    color: #64748B;
+}
+.nb-pill {
+    background: #FFFFFF;
+    border: 1px solid #CBD5E1;
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #334155;
+    cursor: pointer;
+    transition: all 0.15s;
+    text-align: center;
+}
+.nb-pill:hover {
+    background: #F8FAFC;
+    border-color: #94A3B8;
+}
+.nb-pill.active {
+    background: #EFF6FF;
+    border-color: #3B82F6;
+    color: #1D4ED8;
+    font-weight: 700;
+}
+</style>
+
+<!-- Notification Feed Section -->
+{% if notifications %}
+<div class="table-container" style="margin-top: 2rem;">
+    <h3 style="font-size: 1.15rem; margin-top: 0; margin-bottom: 1rem; color: var(--text-primary); display: flex; align-items: center; gap: 8px;">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+        Recent Billing Notifications
+    </h3>
+    <ul style="list-style: none; padding: 0; margin: 0;">
+        {% for n in notifications %}
+        <li style="padding: 0.75rem 1rem; border-bottom: 1px solid #E5E7EB; display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem;">
+            <div>
+                <strong style="color: var(--text-primary); font-size: 0.9rem;">{{ n.title }}</strong>
+                <p style="margin: 2px 0 0 0; font-size: 0.85rem; color: var(--text-secondary);">{{ n.message }}</p>
+            </div>
+            <span style="font-size: 0.75rem; color: var(--text-muted); white-space: nowrap;">
+                {{ n.created_at.strftime('%d-%b %H:%M') }}
+            </span>
+        </li>
+        {% endfor %}
+    </ul>
+</div>
+{% endif %}
+
+<script>
+    var currentSelectedMethod = 'UPI';
+
+    function openPaymentModal(allocationId, billTitle, billNum, balanceDue) {
+        document.getElementById('paymentForm').action = "/billing/pay/" + allocationId;
+        document.getElementById('modalBillInfo').textContent = billTitle + " (#" + billNum + ")";
+        document.getElementById('modalBalanceDueText').textContent = "₹" + parseFloat(balanceDue).toFixed(2);
+        
+        var amt = parseFloat(balanceDue).toFixed(2);
+        document.getElementById('pay_amount').value = amt;
+        document.getElementById('pay_amount_display').value = amt;
+        document.getElementById('pay_amount_display').max = balanceDue;
+        
+        selectPaymentMethod('UPI');
+        document.getElementById('paymentModal').style.display = 'block';
+    }
+
+    function closePaymentModal() {
+        document.getElementById('paymentModal').style.display = 'none';
+    }
+
+    function syncAmount(val) {
+        document.getElementById('pay_amount').value = val;
+        var btn = document.getElementById('btnSubmitPayment');
+        if (btn) {
+            btn.textContent = "Submit Payment (₹" + (parseFloat(val) || 0).toFixed(2) + ")";
+        }
+    }
+
+    function selectPaymentMethod(method) {
+        currentSelectedMethod = method;
+        document.getElementById('selected_payment_method').value = method;
+
+        // Update active class on pills
+        var pills = document.querySelectorAll('.pm-pill');
+        pills.forEach(function(pill) {
+            if (pill.getAttribute('data-method') === method) {
+                pill.classList.add('active');
+            } else {
+                pill.classList.remove('active');
+            }
+        });
+
+        // Hide all panels
+        var panels = document.querySelectorAll('.pm-panel');
+        panels.forEach(function(p) { p.style.display = 'none'; });
+
+        // Show matching panel
+        if (method === 'UPI') {
+            document.getElementById('panel-UPI').style.display = 'block';
+        } else if (method === 'Credit Card' || method === 'Debit Card') {
+            document.getElementById('panel-Card').style.display = 'block';
+            document.getElementById('cardTypeLabel').textContent = method.toUpperCase();
+        } else if (method === 'Net Banking') {
+            document.getElementById('panel-NetBanking').style.display = 'block';
+        } else if (method === 'Bank Transfer') {
+            document.getElementById('panel-BankTransfer').style.display = 'block';
+        } else if (method === 'Cheque') {
+            document.getElementById('panel-Cheque').style.display = 'block';
+        } else if (method === 'Cash') {
+            document.getElementById('panel-Cash').style.display = 'block';
+        } else if (method === 'Digital Wallet') {
+            document.getElementById('panel-Wallet').style.display = 'block';
+        }
+
+        var amt = document.getElementById('pay_amount').value;
+        var btn = document.getElementById('btnSubmitPayment');
+        if (btn) {
+            btn.textContent = "Submit Payment (₹" + (parseFloat(amt) || 0).toFixed(2) + ")";
+        }
+    }
+
+    function copyToClipboard(text, btnId) {
+        navigator.clipboard.writeText(text).then(function() {
+            var btn = document.getElementById(btnId);
+            if (btn) {
+                var orig = btn.textContent;
+                btn.textContent = "Copied!";
+                btn.style.color = "#059669";
+                setTimeout(function() {
+                    btn.textContent = orig;
+                    btn.style.color = "#334155";
+                }, 2000);
+            }
+        });
+    }
+
+    function formatCardNumber(input) {
+        var val = input.value.replace(/\D/g, '');
+        var formatted = '';
+        for (var i = 0; i < val.length; i++) {
+            if (i > 0 && i % 4 === 0) formatted += ' ';
+            formatted += val[i];
+        }
+        input.value = formatted;
+        
+        var preview = document.getElementById('cardNumPreview');
+        if (preview) {
+            preview.textContent = formatted.length > 0 ? formatted : '•••• •••• •••• ••••';
+        }
+
+        // Brand detection
+        var brand = document.getElementById('cardBrandIcon');
+        if (brand) {
+            if (val.startsWith('4')) {
+                brand.textContent = 'VISA';
+                brand.style.color = '#38BDF8';
+            } else if (/^5[1-5]/.test(val)) {
+                brand.textContent = 'MASTERCARD';
+                brand.style.color = '#F97316';
+            } else if (/^6(0|5)/.test(val)) {
+                brand.textContent = 'RUPAY';
+                brand.style.color = '#10B981';
+            } else if (/^3[47]/.test(val)) {
+                brand.textContent = 'AMEX';
+                brand.style.color = '#A855F7';
+            } else {
+                brand.textContent = 'CARD';
+                brand.style.color = '#94A3B8';
+            }
+        }
+    }
+
+    function formatCardExpiry(input) {
+        var val = input.value.replace(/\D/g, '');
+        if (val.length >= 2) {
+            input.value = val.substring(0, 2) + '/' + val.substring(2, 4);
+        } else {
+            input.value = val;
+        }
+        var prev = document.getElementById('cardExpiryPreview');
+        if (prev) {
+            prev.textContent = input.value.length > 0 ? input.value : 'MM/YY';
+        }
+    }
+
+    function updateCardPreview() {
+        var nameInput = document.getElementById('card_holder');
+        var prev = document.getElementById('cardHolderPreview');
+        if (prev && nameInput) {
+            prev.textContent = nameInput.value.length > 0 ? nameInput.value.toUpperCase() : 'YOUR NAME';
+        }
+    }
+
+    function selectBank(btn, bankName) {
+        document.querySelectorAll('.nb-pill').forEach(function(p) { p.classList.remove('active'); });
+        btn.classList.add('active');
+        var select = document.getElementById('netbanking_bank_select');
+        if (select) select.value = bankName;
+    }
+
+    function clearQuickBankPills() {
+        document.querySelectorAll('.nb-pill').forEach(function(p) { p.classList.remove('active'); });
+    }
+
+    // Modal close when clicking outside
+    window.onclick = function(event) {
+        var modal = document.getElementById('paymentModal');
+        if (event.target === modal) {
+            closePaymentModal();
+        }
+    }
+</script>
+{% endblock %}
+

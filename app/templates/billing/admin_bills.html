@@ -1,0 +1,316 @@
+{% extends 'layouts/dashboard_base.html' %}
+
+{% block title %}Bills & Payments Administration | SocietyConnect{% endblock %}
+
+{% block content %}
+<div class="table-header-row" style="flex-wrap: wrap; gap: 1rem; align-items: center; margin-bottom: 1.5rem;">
+    <div>
+        <h1 class="table-title" style="font-size: 1.85rem;">Bills & Payments Management</h1>
+        <p style="color: var(--text-secondary); font-size: 0.9rem;">
+            Configure, issue, track, and verify utility, owner, and tenant flat-level billing
+        </p>
+    </div>
+    <div style="display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap;">
+        <a href="{{ url_for('billing.export_csv') }}" class="btn btn-secondary btn-sm" style="height: 36px; display: inline-flex; align-items: center; gap: 6px;">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+            Export CSV
+        </a>
+        <form action="{{ url_for('billing.trigger_late_fees') }}" method="POST" style="margin: 0;" onsubmit="return confirm('Scan overdue bills and apply configured late fees now?');">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-outline btn-sm" style="height: 36px; display: inline-flex; align-items: center; gap: 6px;">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+                Apply Overdue Fees
+            </button>
+        </form>
+        <a href="{{ url_for('billing.create_bill') }}" class="btn btn-primary" style="height: 36px; display: inline-flex; align-items: center; gap: 6px;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+            Create New Bill
+        </a>
+    </div>
+</div>
+
+<!-- KPI Summary Cards -->
+<div class="card-grid" style="margin-bottom: 2rem;">
+    <div class="card">
+        <div class="card-header">
+            <span class="card-desc">Total Active Bills</span>
+            <div class="card-icon stat-maintenance">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"></rect><line x1="2" y1="10" x2="22" y2="10"></line></svg>
+            </div>
+        </div>
+        <div class="card-value">{{ kpis.total_bills }}</div>
+        <span class="card-desc">Total Billed: ₹{{ "{:,.2f}".format(kpis.total_billed) }}</span>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <span class="card-desc">Total Outstanding</span>
+            <div class="card-icon stat-payments">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+            </div>
+        </div>
+        <div class="card-value" style="color: var(--danger, #B5473A);">₹{{ "{:,.2f}".format(kpis.total_outstanding) }}</div>
+        <span class="card-desc">Awaiting settlement</span>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <span class="card-desc">Verified Collections</span>
+            <div class="card-icon stat-residents">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"></polyline></svg>
+            </div>
+        </div>
+        <div class="card-value" style="color: var(--success, #3F7A4A);">₹{{ "{:,.2f}".format(kpis.total_paid) }}</div>
+        <span class="card-desc">Paid and verified</span>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <span class="card-desc">Overdue Amount</span>
+            <div class="card-icon stat-complaints">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2"></polygon><line x1="12" y1="8" x2="12" y2="12"></line></svg>
+            </div>
+        </div>
+        <div class="card-value" style="color: #9A542E;">₹{{ "{:,.2f}".format(kpis.overdue_amount) }}</div>
+        <span class="card-desc">Past due date</span>
+    </div>
+</div>
+
+<!-- Pending Verification Queue (Shown if items exist) -->
+{% if pending_payments %}
+<div class="table-container" style="margin-bottom: 2rem; border-left: 4px solid var(--warning, #A36B18);">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+        <div>
+            <h3 style="margin: 0; font-size: 1.15rem; color: var(--text-primary); display: flex; align-items: center; gap: 8px;">
+                <span class="badge badge-warning" style="font-size: 0.85rem; padding: 4px 10px;">{{ pending_payments|length }}</span>
+                Payments Awaiting Admin Verification
+            </h3>
+            <p style="margin: 4px 0 0 0; font-size: 0.8rem; color: var(--text-secondary);">
+                Review resident-submitted payments before receipts and allocations are finalized.
+            </p>
+        </div>
+    </div>
+    <table class="custom-table">
+        <thead>
+            <tr>
+                <th>Date</th>
+                <th>Bill & Flat</th>
+                <th>Payer</th>
+                <th>Amount</th>
+                <th>Method / Reference</th>
+                <th>Proof</th>
+                <th style="text-align: right;">Action</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for p in pending_payments %}
+            <tr>
+                <td style="font-size: 0.85rem;">{{ p.payment_date.strftime('%d-%b-%Y %H:%M') }}</td>
+                <td>
+                    <strong>{{ p.bill.title }}</strong> (#{{ p.bill.bill_number }})
+                    <span style="display: block; font-size: 0.75rem; color: var(--text-muted);">
+                        {{ p.bill.flat.building.name }} - {{ p.bill.flat.flat_number }}
+                    </span>
+                </td>
+                <td>
+                    {{ p.user.username }}
+                    <span class="badge badge-info" style="font-size: 0.7rem; margin-left: 4px;">{{ p.allocation.recipient_role }}</span>
+                </td>
+                <td style="font-weight: 700; color: var(--text-primary);">₹{{ "{:,.2f}".format(p.amount_paid) }}</td>
+                <td>
+                    <span style="font-weight: 500;">{{ p.payment_method }}</span>
+                    {% if p.transaction_reference %}
+                        <span style="display: block; font-size: 0.75rem; color: var(--text-muted);">Ref: {{ p.transaction_reference }}</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if p.attachment_path %}
+                        <a href="{{ url_for('uploaded_file', filename=p.attachment_path) }}" target="_blank" class="btn btn-outline btn-sm" style="padding: 2px 8px; font-size: 0.75rem;">View</a>
+                    {% else %}
+                        <span style="color: var(--text-muted); font-size: 0.8rem;">—</span>
+                    {% endif %}
+                </td>
+                <td style="text-align: right;">
+                    <div style="display: inline-flex; gap: 6px;">
+                        <form action="{{ url_for('billing.verify_payment', payment_id=p.id) }}" method="POST" style="margin: 0;">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="btn btn-primary btn-sm" style="padding: 4px 10px; font-size: 0.8rem;">Verify</button>
+                        </form>
+                        <form action="{{ url_for('billing.reject_payment', payment_id=p.id) }}" method="POST" style="margin: 0;" onsubmit="return confirm('Reject this payment submission?');">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="btn btn-outline btn-sm" style="padding: 4px 10px; font-size: 0.8rem; color: var(--danger);">Reject</button>
+                        </form>
+                    </div>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endif %}
+
+<!-- Filters & Search Bar -->
+<div class="table-container" style="margin-bottom: 1.5rem; padding: 1.25rem;">
+    <form method="GET" action="{{ url_for('billing.admin_bills') }}" style="margin: 0;">
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; align-items: flex-end;">
+            <div>
+                <label class="form-label" style="font-size: 0.75rem;">Search Bills / Flats</label>
+                <input type="text" name="q" class="form-control" placeholder="Search title, bill #, flat..." value="{{ search_query or '' }}">
+            </div>
+            <div>
+                <label class="form-label" style="font-size: 0.75rem;">Tower / Building</label>
+                <select name="building_id" class="form-select">
+                    <option value="">All Towers</option>
+                    {% for b in buildings %}
+                        <option value="{{ b.id }}" {% if current_building == b.id %}selected{% endif %}>{{ b.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label class="form-label" style="font-size: 0.75rem;">Category</label>
+                <select name="category_id" class="form-select">
+                    <option value="">All Categories</option>
+                    {% for c in categories %}
+                        <option value="{{ c.id }}" {% if current_category == c.id %}selected{% endif %}>{{ c.name }} ({{ c.category_type }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label class="form-label" style="font-size: 0.75rem;">Assigned To</label>
+                <select name="assigned_to" class="form-select">
+                    <option value="">All Responsibility</option>
+                    <option value="Owner" {% if current_assigned_to == 'Owner' %}selected{% endif %}>Owner</option>
+                    <option value="Tenant" {% if current_assigned_to == 'Tenant' %}selected{% endif %}>Tenant</option>
+                    <option value="Both" {% if current_assigned_to == 'Both' %}selected{% endif %}>Both (Shared)</option>
+                </select>
+            </div>
+            <div>
+                <label class="form-label" style="font-size: 0.75rem;">Payment Status</label>
+                <select name="status" class="form-select">
+                    <option value="">All Statuses</option>
+                    <option value="Unpaid" {% if current_status == 'Unpaid' %}selected{% endif %}>Unpaid</option>
+                    <option value="Partially Paid" {% if current_status == 'Partially Paid' %}selected{% endif %}>Partially Paid</option>
+                    <option value="Paid" {% if current_status == 'Paid' %}selected{% endif %}>Paid</option>
+                    <option value="Overdue" {% if current_status == 'Overdue' %}selected{% endif %}>Overdue</option>
+                    <option value="Cancelled" {% if current_status == 'Cancelled' %}selected{% endif %}>Cancelled</option>
+                </select>
+            </div>
+            <div style="display: flex; gap: 0.5rem;">
+                <button type="submit" class="btn btn-primary" style="flex: 1; height: 38px;">Filter</button>
+                <a href="{{ url_for('billing.admin_bills') }}" class="btn btn-secondary" style="height: 38px;">Reset</a>
+            </div>
+        </div>
+    </form>
+</div>
+
+<!-- Bills Table -->
+<div class="table-container">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+        <h2 style="font-size: 1.2rem; margin: 0; color: var(--text-primary);">All Society Bills ({{ bills|length }})</h2>
+    </div>
+    <table class="custom-table">
+        <thead>
+            <tr>
+                <th>Bill #</th>
+                <th>Flat & Tower</th>
+                <th>Category</th>
+                <th>Title & Period</th>
+                <th>Total Billed</th>
+                <th>Assigned To</th>
+                <th>Due Date</th>
+                <th>Status</th>
+                <th>Outstanding</th>
+                <th style="text-align: right;">Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for b in bills %}
+            <tr>
+                <td>
+                    <a href="{{ url_for('billing.bill_details', bill_id=b.id) }}" style="font-weight: 700; color: var(--primary, #2F4A3A); text-decoration: none;">
+                        {{ b.bill_number }}
+                    </a>
+                    <span style="display: block; font-size: 0.75rem; color: var(--text-muted);">
+                        Issued: {{ b.issue_date.strftime('%d-%b-%Y') }}
+                    </span>
+                </td>
+                <td>
+                    <strong>{{ b.flat.flat_number }}</strong>
+                    <span style="display: block; font-size: 0.75rem; color: var(--text-secondary);">
+                        {{ b.flat.building.name }} ({{ b.flat.occupancy_status }})
+                    </span>
+                </td>
+                <td>
+                    <span style="font-size: 0.85rem; font-weight: 500;">{{ b.category.name }}</span>
+                    <span style="display: block; font-size: 0.72rem; color: var(--text-muted);">{{ b.category.category_type }}</span>
+                </td>
+                <td>
+                    <strong style="color: var(--text-primary);">{{ b.title }}</strong>
+                    {% if b.billing_period %}
+                        <span style="display: block; font-size: 0.75rem; color: var(--text-muted);">Period: {{ b.billing_period }}</span>
+                    {% endif %}
+                </td>
+                <td style="font-weight: 700;">₹{{ "{:,.2f}".format(b.total_amount) }}</td>
+                <td>
+                    {% if b.assigned_to == 'Both' %}
+                        <span class="badge badge-info">Both ({{ b.split_type }})</span>
+                    {% elif b.assigned_to == 'Owner' %}
+                        <span class="badge badge-success">Owner</span>
+                    {% else %}
+                        <span class="badge badge-warning">Tenant</span>
+                    {% endif %}
+                </td>
+                <td>
+                    <span style="font-size: 0.85rem; {% if b.is_overdue %}color: var(--danger); font-weight: 600;{% endif %}">
+                        {{ b.due_date.strftime('%d-%b-%Y') }}
+                    </span>
+                    {% if b.is_overdue %}
+                        <span style="display: block; font-size: 0.7rem; color: var(--danger);">Overdue</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if b.status == 'Paid' %}
+                        <span class="badge badge-success">Paid</span>
+                    {% elif b.status == 'Cancelled' %}
+                        <span class="badge badge-inactive">Cancelled</span>
+                    {% elif b.status == 'Overdue' %}
+                        <span class="badge badge-danger">Overdue</span>
+                    {% elif b.status == 'Partially Paid' %}
+                        <span class="badge badge-warning">Partial</span>
+                    {% else %}
+                        <span class="badge badge-pending">Unpaid</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if b.total_outstanding > 0 %}
+                        <strong style="color: var(--danger);">₹{{ "{:,.2f}".format(b.total_outstanding) }}</strong>
+                    {% else %}
+                        <span style="color: var(--success); font-weight: 600;">₹0.00</span>
+                    {% endif %}
+                    {% if b.total_late_fees > 0 %}
+                        <span style="display: block; font-size: 0.7rem; color: #9A542E;">+₹{{ "{:,.2f}".format(b.total_late_fees) }} late fee</span>
+                    {% endif %}
+                </td>
+                <td style="text-align: right;">
+                    <div style="display: inline-flex; gap: 6px; align-items: center;">
+                        <a href="{{ url_for('billing.bill_details', bill_id=b.id) }}" class="btn btn-secondary btn-sm" style="padding: 3px 8px; font-size: 0.75rem;" title="View Details">
+                            Details
+                        </a>
+                        <a href="{{ url_for('billing.printable_bill', bill_id=b.id) }}" target="_blank" class="btn btn-outline btn-sm" style="padding: 3px 8px; font-size: 0.75rem;" title="Print / PDF Invoice">
+                            Print
+                        </a>
+                    </div>
+                </td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="10" style="text-align: center; color: var(--text-muted); padding: 3rem 0;">
+                    No society bills match the selected criteria.
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}
+

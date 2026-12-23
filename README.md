@@ -16,6 +16,20 @@ The application uses **Role-Based Access Control (RBAC)** with four defined role
 ### 🔑 Administrator
 - **Resident Management** — Add, edit, and delete resident profiles with flat assignments across 10 towers (A–J) and 4 wings per tower.
 - **Maintenance Billing** — Generate individual or bulk (per-building) maintenance invoices with configurable amounts and due dates.
+- **Owner & Tenant Billing System & Online Checkout** — Dedicated billing module cleanly segregated from society maintenance:
+  - 25 customizable categories across Flat-Level, Owner-Specific, and Tenant-Specific scopes.
+  - Flexible responsibility assignments: Owner, Tenant, or Both (supporting Equal 50/50, Percentage, or Fixed splits with strict sum-validation).
+  - Late fee automation with Fixed or Percentage rates, duplicate application prevention, and administrative waivers with full audit trail.
+  - **Real Payment Gateway Integration (Razorpay)**:
+    - Dedicated modern checkout page (`/billing/checkout/<allocation_id>`).
+    - Cryptographic server-side verification using HMAC-SHA256 signatures (`verify_payment_signature`).
+    - Backend-calculated payable amounts (strict prevention of frontend amount tampering).
+    - Support for Full balance or Partial balance payments (min ₹1.00).
+    - Authoritative server-to-server Webhook listener (`/billing/webhook/razorpay`) with idempotent event processing.
+    - Automated digital payment receipt generation with printable view (`/billing/receipt/<id>/print`).
+    - Admin payment audit and refund capabilities without deleting transaction history.
+  - Verification queue for manual/resident-submitted offline slips with instant digital receipt generation.
+  - CSV export, unpaid bill editing, and cancellation with reason logging.
 - **Complaint Oversight** — View all complaints, assign them to maintenance staff, and resolve them with notes.
 - **Notice Board** — Publish and delete notices with optional expiry dates.
 - **Dashboard Analytics** — View counts of total residents, active visitors, pending complaints, and registered vehicles, plus recent activity feeds.
@@ -27,7 +41,8 @@ The application uses **Role-Based Access Control (RBAC)** with four defined role
 
 ### 🏠 Resident / Owner
 - **Personal Dashboard** — View flat number, building name, occupancy status, unpaid bill count, and pending complaint count.
-- **Billing & Payments** — View maintenance bills for their flat and pay outstanding invoices via simulated payment (Card, Cash, UPI, NetBanking options recorded).
+- **Owner & Tenant Portal ("My Bills & Payments")** — View personalized bill allocations, outstanding balances, due dates, submit payments (UPI, Net Banking, Cards, Cheque, Cash) with transaction references & proofs, track verification status, and download printable invoices & payment receipts.
+- **Maintenance Billing** — View maintenance bills for their flat and pay outstanding invoices via simulated payment.
 - **Complaint Filing** — Submit complaints under categories: Plumbing, Electrical, Security, Cleaning, or Other.
 - **Notice Board** — Read published notices.
 
@@ -58,83 +73,59 @@ The application uses **Role-Based Access Control (RBAC)** with four defined role
 
 ## 📁 Project Structure
 
+SocietyConnect is organized into a clean, modular architecture. For an exhaustive file-by-file reference, see [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md).
+
 ```text
 SocietyConnect/
-├── .env.example              # Template for environment configuration
-├── .gitignore                # Git ignore rules
-├── app.py                    # Flask application factory & entrypoint
-├── config.py                 # Config class (loads .env via python-dotenv)
-├── requirements.txt          # Python dependencies
+├── app/                      # Application Package (Factory, Blueprints, Models, Services)
+│   ├── __init__.py           # Flask create_app() application factory
+│   ├── models/               # SQLAlchemy ORM models (13 models + db instance)
+│   ├── routes/               # Blueprint route controllers (10 modules)
+│   ├── services/             # Business logic & service layer (8 modules)
+│   ├── utils/                # Decorators (RBAC) & validators
+│   ├── templates/            # Jinja2 HTML templates organized by domain
+│   └── static/               # CSS, vanilla JS, images, and upload storage
+│       ├── css/              # 12 Glassmorphic CSS stylesheets
+│       ├── js/               # Client-side JavaScript
+│       ├── images/           # Static branding & assets
+│       └── uploads/          # User-uploaded files (git-ignored)
 │
-├── database/
-│   ├── init_db.py            # DB creation, schema execution, and data seeding script
-│   ├── schema.sql            # 13 table definitions (roles → vehicles)
-│   └── seed.sql              # Seed data for the 4 roles
+├── config/                   # Centralized Configuration Package
+│   ├── __init__.py           # Exposes Config, TestConfig, get_database_config
+│   └── settings.py           # Environment-aware settings & TLS/SSL resolver
 │
-├── models/
-│   ├── __init__.py           # Exports all 13 model classes
-│   ├── db.py                 # Shared SQLAlchemy db instance
-│   ├── role.py               # Role model
-│   ├── user.py               # User model (UserMixin, password hashing)
-│   ├── building.py           # Building / tower model
-│   ├── flat.py               # Flat model (unit within a building)
-│   ├── resident.py           # Resident model (user ↔ flat mapping)
-│   ├── visitor.py            # Visitor check-in / check-out model
-│   ├── staff.py              # Staff model (security, maintenance, etc.)
-│   ├── complaint.py          # Complaint model
-│   ├── maintenance.py        # Maintenance bill model
-│   ├── payment.py            # Payment transaction model
-│   ├── notice.py             # Notice / announcement model
-│   ├── event.py              # Event model
-│   └── vehicle.py            # Vehicle registration model
+├── database/                 # Database Schemas & Migrations
+│   ├── schema.sql            # Core 13-table DDL schema
+│   ├── seed.sql              # Initial role seeding statements
+│   ├── init_db.py            # Compatibility runner delegating to scripts/init_db.py
+│   ├── migrations/           # Versioned migration files
+│   └── documentation/        # Detailed database schema & ERD reference
 │
-├── routes/
-│   ├── __init__.py           # Blueprint exports
-│   ├── home.py               # GET / — public landing page
-│   ├── auth.py               # /auth — login, register, logout
-│   ├── dashboard.py          # /dashboard — role-based dashboard views
-│   ├── resident.py           # /resident — CRUD for resident profiles (Admin)
-│   ├── visitor.py            # /visitor — check-in/out (Admin, Security)
-│   ├── complaint.py          # /complaint — file, assign, resolve complaints
-│   ├── maintenance.py        # /maintenance — billing & payments
-│   └── notice.py             # /notice — publish & delete notices
+├── scripts/                  # Maintenance & Operational Utilities
+│   ├── init_db.py            # Full database initialization & mock data seeding
+│   ├── backup_db.py          # Automated database backup utility
+│   └── verify_setup.py       # Pre-flight environment & dependency verifier
 │
-├── services/
-│   ├── __init__.py           # Service exports
-│   ├── auth_service.py       # Authentication, registration, password change
-│   ├── resident_service.py   # Resident CRUD business logic
-│   ├── visitor_service.py    # Visitor entry/exit logic
-│   ├── complaint_service.py  # Complaint filing, assignment, resolution
-│   ├── maintenance_service.py # Bill generation (individual & bulk)
-│   └── payment_service.py    # Simulated payment processing
+├── docs/                     # Comprehensive Architecture & API Documentation
+│   ├── ARCHITECTURE.md       # Technical design, layers, and security model
+│   ├── DEPLOYMENT_GUIDE.md   # Local, Gunicorn/Nginx, and Vercel deployment
+│   ├── API_DOCUMENTATION.md  # Complete route and endpoint specification
+│   └── screenshots/          # Application UI screenshots
 │
-├── utils/
-│   ├── __init__.py           # Utility exports
-│   ├── decorators.py         # role_required() access-control decorator
-│   └── validators.py         # Phone number validation & splitting
+├── backups/                  # Dedicated directory for database SQL backups
+├── tests/                    # Automated test suites (41 tests, 100% passing)
+│   ├── test_complaint_workflow.py
+│   ├── test_db_config.py
+│   └── test_vercel_storage.py
 │
-├── static/
-│   ├── css/                  # 12 CSS files: variables.css, global.css, landing.css,
-│   │                         #   auth.css, sidebar.css, navbar.css, cards.css,
-│   │                         #   tables.css, buttons.css, forms.css, alerts.css, modal.css
-│   ├── js/                   # app.js, sidebar.js
-│   └── uploads/              # User-uploaded files (git-ignored except .gitkeep)
-│
-├── templates/
-│   ├── layouts/              # base.html, dashboard_base.html, navbar.html,
-│   │                         #   sidebar.html, flash_messages.html
-│   ├── errors/               # 401.html, 403.html, 404.html, 500.html
-│   ├── landing/              # landing.html
-│   ├── auth/                 # login.html, register.html
-│   ├── dashboard/            # admin_dashboard.html, resident_dashboard.html,
-│   │                         #   security_dashboard.html
-│   ├── resident/             # residents.html, add_resident.html, update_resident.html
-│   ├── visitor/              # visitors.html, add_visitor.html
-│   ├── complaint/            # complaints.html, add_complaint.html
-│   ├── maintenance/          # maintenance.html, add_bill.html
-│   └── notice/               # notices.html, add_notice.html
-│
-└── screenshots/              # Application screenshots (see below)
+├── .env.example              # Environment variable template
+├── .gitignore                # Comprehensive Git exclusion rules
+├── requirements.txt          # Python project dependencies
+├── run.py                    # Primary application runner (python run.py)
+├── app.py                    # WSGI entrypoint shim for Vercel & Flask CLI
+├── vercel.json               # Vercel serverless deployment configuration
+├── PROJECT_STRUCTURE.md      # Master project directory and file reference
+└── README.md                 # Project overview and quickstart guide
 ```
 
 ---
@@ -144,39 +135,39 @@ SocietyConnect/
 All screenshots below were captured from the running application on `http://localhost:5000` 
 
 ### Landing Page
-![Landing Page](screenshots/landing-page.png)
+![Landing Page](docs/screenshots/landing-page.png)
 *Public home page at `/` — presents SocietyConnect branding and feature overview.*
 
 ### Login
-![Login](screenshots/login.png)
+![Login](docs/screenshots/login.png)
 *Login form at `/auth/login` — accepts username and password.*
 
 ### Admin Dashboard
-![Dashboard](screenshots/dashboard.png)
+![Dashboard](docs/screenshots/dashboard.png)
 *Admin dashboard at `/dashboard/` — shows total residents, active visitors, pending complaints, and registered vehicles with recent activity feeds.*
 
 ### Residents List
-![Residents](screenshots/residents.png)
+![Residents](docs/screenshots/residents.png)
 *Resident directory at `/resident/` (Admin only) — lists all registered residents with flat numbers, contact details, and status.*
 
 ### Add Resident
-![Add Resident](screenshots/add-resident.png)
+![Add Resident](docs/screenshots/add-resident.png)
 *Add resident form at `/resident/add` (Admin only) — creates a new user account and maps them to a building/flat.*
 
 ### Maintenance & Billing
-![Billing](screenshots/billing.png)
+![Billing](docs/screenshots/billing.png)
 *Billing ledger at `/maintenance/` — displays maintenance invoices with amounts, due dates, and payment status.*
 
 ### Notice Board
-![Notice Board](screenshots/notice-board.png)
+![Notice Board](docs/screenshots/notice-board.png)
 *Notice board at `/notice/` — shows published announcements with creation dates and expiry dates.*
 
 ### Visitor Log
-![Visitor Log](screenshots/visitor-log.png)
+![Visitor Log](docs/screenshots/visitor-log.png)
 *Visitor log at `/visitor/` (Admin/Security) — lists currently checked-in visitors with check-in times and flat destinations.*
 
 ### Complaints
-![Complaints](screenshots/complaints.png)
+![Complaints](docs/screenshots/complaints.png)
 *Complaints registry at `/complaint/` — tracks complaint title, category, status (Pending/In Progress/Resolved), and assigned staff.*
 
 ---
@@ -253,25 +244,38 @@ python database/init_db.py
 3. Executes `database/schema.sql` — creates 13 tables: `roles`, `users`, `buildings`, `flats`, `residents`, `visitors`, `staff`, `complaints`, `maintenance`, `payments`, `notices`, `events`, `vehicles`.
 4. Executes `database/seed.sql` — inserts 4 roles: Admin (1), Owner (2), Resident (3), Security (4).
 5. Generates 10 tower buildings (Tower A through Tower J), each with 4 wings × 4 floors × 4 flats = 64 flats per tower, totaling **640 flats**.
-6. Creates 3 default test users:
+6. Creates 3 bootstrap users with **no hard-coded passwords**:
 
 | Username | Password | Role (role_id) | Notes |
 | :--- | :--- | :--- | :--- |
-| `admin` | `admin123` | Admin (1) | Full system access |
-| `security` | `security123` | Security (4) | Security gate desk |
-| `resident` | `resident123` | Resident (3) | Linked to flat A1-101 in Tower A |
+| `admin` | from `INIT_ADMIN_PASSWORD`, or randomly generated and printed once | Admin (1) | Full system access |
+| `security` | from `INIT_SECURITY_PASSWORD`, or randomly generated and printed once | Security (4) | Security gate desk |
+| `resident` | from `INIT_RESIDENT_PASSWORD`, or randomly generated and printed once | Resident (3) | Linked to flat A1-101 in Tower A |
+
+> Set `INIT_ADMIN_PASSWORD`, `INIT_SECURITY_PASSWORD`, and `INIT_RESIDENT_PASSWORD` in your environment before seeding to choose these passwords; otherwise a one-time random password is printed by the script. Change all seeded passwords after first login.
 
 ---
 
 ## 🏃 Running the Project
 
+Run pre-flight verification:
 ```bash
-python app.py
+python scripts/verify_setup.py
 ```
 
-The server starts on **`http://localhost:5000`** (binds to `0.0.0.0:5000`).
+Initialize database & seed data:
+```bash
+python scripts/init_db.py
+```
 
-> On first run, `app.py` calls `db.create_all()` as a fallback. For full seeding (towers, flats, test users), use `database/init_db.py` as described above.
+Start the application server:
+```bash
+python run.py
+```
+
+> **Note:** `python app.py` and `flask run` remain fully supported through root WSGI compatibility wrappers.
+
+The server starts on **`http://localhost:5000`** (binds to `0.0.0.0:5000`).
 
 ---
 
@@ -357,7 +361,7 @@ All routes verified from the source files in `routes/`.
 2. **Run `python database/init_db.py`** to create the schema and seed test data.
 3. **Run `python app.py`** to start the Flask server.
 4. **Open `http://localhost:5000`** in your browser.
-5. **Log in** with one of the seeded accounts (`admin`/`admin123`, `security`/`security123`, or `resident`/`resident123`) to access role-specific dashboards and features.
+5. **Log in** with one of the seeded accounts (`admin`, `security`, or `resident`) using the password from `INIT_*_PASSWORD` or the one-time random password printed by `scripts/init_db.py` to access role-specific dashboards and features.
 
 ---
 
@@ -365,7 +369,6 @@ All routes verified from the source files in `routes/`.
 
 > These are suggestions — none are currently implemented.
 
-- **Payment Gateway Integration** — Replace the simulated payment flow with Stripe, Razorpay, or PayPal SDKs.
 - **SMS/Email Notifications** — Alert residents on visitor arrivals and billing updates via Twilio or SendGrid.
 - **File Attachments for Notices** — The `notices` table has an `attachment_path` column in the schema, but the current route (`routes/notice.py`) does not handle file uploads. This could be implemented.
 - **Vehicle Management UI** — The `vehicles` table and model exist but there are no dedicated routes or templates for vehicle CRUD.

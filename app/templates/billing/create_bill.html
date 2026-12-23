@@ -1,0 +1,382 @@
+{% extends 'layouts/dashboard_base.html' %}
+
+{% block title %}Create New Bill | SocietyConnect{% endblock %}
+
+{% block content %}
+<div class="table-container" style="max-width: 900px; margin: 0 auto; padding: 2rem;">
+    <div style="margin-bottom: 2rem; border-bottom: 1px solid var(--border-color, #E5E7EB); padding-bottom: 1rem;">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+            <div>
+                <h1 class="table-title" style="font-size: 1.75rem;">Create Society Bill</h1>
+                <p style="color: var(--text-secondary); font-size: 0.875rem; margin-top: 4px;">
+                    Issue a flat-level, owner-specific, or tenant-specific utility or assessment charge
+                </p>
+            </div>
+            <a href="{{ url_for('billing.admin_bills') }}" class="btn btn-secondary btn-sm">
+                &larr; Back to Bills
+            </a>
+        </div>
+    </div>
+
+    <form method="POST" action="{{ url_for('billing.create_bill') }}" enctype="multipart/form-data" id="billForm">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <!-- 1. Destination Flat Selection -->
+        <div style="background: var(--card-bg, #FFFFFF); border: 1px solid var(--border-color, #E5E7EB); border-radius: 10px; padding: 1.25rem; margin-bottom: 1.5rem;">
+            <h3 style="font-size: 1rem; margin-top: 0; margin-bottom: 0.75rem; color: var(--text-primary); display: flex; align-items: center; gap: 8px;">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>
+                1. Target Flat & Occupancy
+            </h3>
+
+            <div class="form-group" style="margin-bottom: 0.75rem;">
+                <label class="form-label" for="flat_id">Select Flat <span style="color: var(--danger);">*</span></label>
+                <select name="flat_id" id="flat_id" class="form-select" required onchange="handleFlatChange(this)">
+                    <option value="">-- Choose Flat --</option>
+                    {% for f in flats %}
+                        <option value="{{ f.id }}">{{ f.building.name }} — Flat {{ f.flat_number }} ({{ f.occupancy_status }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <!-- Dynamic Flat Occupant Info Box -->
+            <div id="flatOccupantsPreview" style="display: none; background: #F8F9FA; border-radius: 8px; padding: 0.75rem 1rem; border: 1px solid #E9ECEF; margin-top: 0.75rem;">
+                <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1rem; font-size: 0.85rem;">
+                    <div>
+                        <span style="color: var(--text-muted); display: block; font-size: 0.75rem;">REGISTERED OWNER</span>
+                        <strong id="previewOwnerName" style="color: var(--text-primary);">—</strong>
+                    </div>
+                    <div>
+                        <span style="color: var(--text-muted); display: block; font-size: 0.75rem;">ACTIVE TENANT</span>
+                        <strong id="previewTenantName" style="color: var(--text-primary);">—</strong>
+                    </div>
+                    <div>
+                        <span style="color: var(--text-muted); display: block; font-size: 0.75rem;">OCCUPANCY STATUS</span>
+                        <span id="previewOccupancyBadge" class="badge badge-info">—</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 2. Bill Details & Category -->
+        <div style="background: var(--card-bg, #FFFFFF); border: 1px solid var(--border-color, #E5E7EB); border-radius: 10px; padding: 1.25rem; margin-bottom: 1.5rem;">
+            <h3 style="font-size: 1rem; margin-top: 0; margin-bottom: 0.75rem; color: var(--text-primary); display: flex; align-items: center; gap: 8px;">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"></rect><line x1="2" y1="10" x2="22" y2="10"></line></svg>
+                2. Category & Charge Specification
+            </h3>
+
+            <div class="form-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem;">
+                <div class="form-group">
+                    <label class="form-label" for="category_id">Bill Category <span style="color: var(--danger);">*</span></label>
+                    <select name="category_id" id="category_id" class="form-select" required onchange="handleCategoryChange(this)">
+                        <option value="">-- Choose Category --</option>
+                        <optgroup label="Flat-Level Bills">
+                            {% for c in categories if c.category_type == 'Flat-Level' %}
+                                <option value="{{ c.id }}" data-default="{{ c.default_assignment }}">{{ c.name }}</option>
+                            {% endfor %}
+                        </optgroup>
+                        <optgroup label="Owner-Specific Bills">
+                            {% for c in categories if c.category_type == 'Owner-Specific' %}
+                                <option value="{{ c.id }}" data-default="{{ c.default_assignment }}">{{ c.name }}</option>
+                            {% endfor %}
+                        </optgroup>
+                        <optgroup label="Tenant-Specific Bills">
+                            {% for c in categories if c.category_type == 'Tenant-Specific' %}
+                                <option value="{{ c.id }}" data-default="{{ c.default_assignment }}">{{ c.name }}</option>
+                            {% endfor %}
+                        </optgroup>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="title">Bill Title <span style="color: var(--danger);">*</span></label>
+                    <input type="text" name="title" id="title" class="form-control" placeholder="e.g. Electricity Bill - Nov 2026" required>
+                </div>
+            </div>
+
+            <div class="form-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem;">
+                <div class="form-group">
+                    <label class="form-label" for="total_amount">Total Amount (₹) <span style="color: var(--danger);">*</span></label>
+                    <input type="number" step="0.01" min="1" name="total_amount" id="total_amount" class="form-control" placeholder="0.00" required oninput="calculateSplitPreview()">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="billing_period">Billing Period (Optional)</label>
+                    <input type="text" name="billing_period" id="billing_period" class="form-control" placeholder="e.g. Nov 2026, Q4 2026">
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="description">Detailed Description / Meter Reading Notes</label>
+                <textarea name="description" id="description" class="form-control" rows="2" placeholder="Optional notes, meter initial/final readings, or payment instructions..."></textarea>
+            </div>
+        </div>
+
+        <!-- 3. Responsibility Assignment & Splitting -->
+        <div style="background: var(--card-bg, #FFFFFF); border: 1px solid var(--border-color, #E5E7EB); border-radius: 10px; padding: 1.25rem; margin-bottom: 1.5rem;">
+            <h3 style="font-size: 1rem; margin-top: 0; margin-bottom: 0.75rem; color: var(--text-primary); display: flex; align-items: center; gap: 8px;">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path></svg>
+                3. Responsibility Assignment & Bill Splitting
+            </h3>
+
+            <div class="form-group" style="margin-bottom: 1rem;">
+                <label class="form-label">Payable Responsibility <span style="color: var(--danger);">*</span></label>
+                <div style="display: flex; gap: 1.5rem; margin-top: 0.25rem;">
+                    <label style="display: inline-flex; align-items: center; gap: 6px; cursor: pointer;">
+                        <input type="radio" name="assigned_to" value="Owner" id="assignOwner" onchange="handleAssignmentChange()">
+                        <strong>Owner Only</strong>
+                    </label>
+                    <label style="display: inline-flex; align-items: center; gap: 6px; cursor: pointer;">
+                        <input type="radio" name="assigned_to" value="Tenant" id="assignTenant" onchange="handleAssignmentChange()">
+                        <strong>Tenant Only</strong>
+                    </label>
+                    <label style="display: inline-flex; align-items: center; gap: 6px; cursor: pointer;">
+                        <input type="radio" name="assigned_to" value="Both" id="assignBoth" checked onchange="handleAssignmentChange()">
+                        <strong>Both (Shared Split)</strong>
+                    </label>
+                </div>
+            </div>
+
+            <!-- Shared Bill Configuration Section (Shown when 'Both' is selected) -->
+            <div id="splitSection" style="background: var(--very-light-sage, #F0F4EF); border: 1px solid var(--light-sage, #C8D8C5); border-radius: 8px; padding: 1rem; margin-top: 0.75rem;">
+                <h4 style="font-size: 0.9rem; margin: 0 0 0.5rem 0; color: var(--primary, #2F4A3A);">Shared Bill Splitting Configuration</h4>
+                
+                <div class="form-grid" style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1rem; margin-bottom: 0.75rem;">
+                    <div>
+                        <label class="form-label" style="font-size: 0.8rem;">Split Allocation Method</label>
+                        <select name="split_type" id="split_type" class="form-select" onchange="handleSplitTypeChange()">
+                            <option value="Equal">Equal (50% Owner / 50% Tenant)</option>
+                            <option value="Percentage">Custom Percentage (%)</option>
+                            <option value="Fixed">Custom Fixed Amounts (₹)</option>
+                        </select>
+                    </div>
+                    <div id="splitOwnerValGroup" style="display: none;">
+                        <label class="form-label" id="ownerValLabel" style="font-size: 0.8rem;">Owner Share</label>
+                        <input type="number" step="0.01" name="split_owner_val" id="split_owner_val" class="form-control" value="50" oninput="calculateSplitPreview()">
+                    </div>
+                    <div id="splitTenantValGroup" style="display: none;">
+                        <label class="form-label" id="tenantValLabel" style="font-size: 0.8rem;">Tenant Share</label>
+                        <input type="number" step="0.01" name="split_tenant_val" id="split_tenant_val" class="form-control" value="50" oninput="calculateSplitPreview()">
+                    </div>
+                </div>
+
+                <!-- Real-time Split Calculator Breakdown -->
+                <div style="background: #FFFFFF; border-radius: 6px; padding: 0.75rem; border: 1px dashed #CBD5E1; font-size: 0.85rem;">
+                    <div style="display: flex; justify-content: space-between; font-weight: 600;">
+                        <span>Owner's Payable Share: <span id="previewOwnerAmt" style="color: var(--primary);">₹0.00</span></span>
+                        <span>Tenant's Payable Share: <span id="previewTenantAmt" style="color: var(--primary);">₹0.00</span></span>
+                        <span>Sum Verification: <span id="previewSplitSum" style="color: var(--success);">₹0.00</span></span>
+                    </div>
+                    <span id="splitValidationWarning" style="color: var(--danger); font-size: 0.75rem; display: none; margin-top: 4px;">
+                        Warning: Sum of allocated shares does not match total amount!
+                    </span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 4. Schedule, Late Fees & Attachments -->
+        <div style="background: var(--card-bg, #FFFFFF); border: 1px solid var(--border-color, #E5E7EB); border-radius: 10px; padding: 1.25rem; margin-bottom: 1.5rem;">
+            <h3 style="font-size: 1rem; margin-top: 0; margin-bottom: 0.75rem; color: var(--text-primary); display: flex; align-items: center; gap: 8px;">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+                4. Schedule, Late Fee Policy & Documents
+            </h3>
+
+            <div class="form-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem;">
+                <div class="form-group">
+                    <label class="form-label" for="issue_date">Issue Date</label>
+                    <input type="date" name="issue_date" id="issue_date" class="form-control" value="{{ today }}">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="due_date">Due Date <span style="color: var(--danger);">*</span></label>
+                    <input type="date" name="due_date" id="due_date" class="form-control" required>
+                </div>
+            </div>
+
+            <div class="form-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem;">
+                <div class="form-group">
+                    <label class="form-label" for="late_fee_type">Late Payment Charge Policy</label>
+                    <select name="late_fee_type" id="late_fee_type" class="form-select" onchange="handleLateFeeChange()">
+                        <option value="None">No Late Fee</option>
+                        <option value="Fixed">Fixed Amount (₹)</option>
+                        <option value="Percentage">Percentage of Balance (%)</option>
+                    </select>
+                </div>
+                <div class="form-group" id="lateFeeRateGroup" style="display: none;">
+                    <label class="form-label" id="lateFeeRateLabel" for="late_fee_rate">Late Fee Rate</label>
+                    <input type="number" step="0.01" min="0" name="late_fee_rate" id="late_fee_rate" class="form-control" placeholder="0.00">
+                </div>
+            </div>
+
+            <div class="form-group" style="margin-bottom: 1rem;">
+                <label class="form-label" for="attachment">Upload Bill / Invoice Document (Optional PDF or Image)</label>
+                <input type="file" name="attachment" id="attachment" class="form-control" accept=".pdf,.png,.jpg,.jpeg">
+            </div>
+
+            <div style="border-top: 1px dashed var(--border-color, #E5E7EB); padding-top: 1rem; margin-top: 1rem;">
+                <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 500;">
+                    <input type="checkbox" name="is_recurring" value="1" id="is_recurring" onchange="document.getElementById('recurrenceFreqGroup').style.display = this.checked ? 'block' : 'none';">
+                    Enable Recurring Monthly Template
+                </label>
+                <div id="recurrenceFreqGroup" style="display: none; margin-top: 0.5rem; max-width: 250px;">
+                    <label class="form-label" style="font-size: 0.8rem;">Frequency</label>
+                    <select name="recurring_frequency" class="form-select">
+                        <option value="Monthly" selected>Monthly</option>
+                        <option value="Quarterly">Quarterly</option>
+                        <option value="Yearly">Yearly</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div style="display: flex; justify-content: flex-end; gap: 1rem;">
+            <a href="{{ url_for('billing.admin_bills') }}" class="btn btn-secondary">Cancel</a>
+            <button type="submit" class="btn btn-primary" style="padding: 0.6rem 2rem;">
+                Generate & Issue Bill
+            </button>
+        </div>
+    </form>
+</div>
+
+<script>
+    const flatsData = {{ flats_data|tojson }};
+
+    function handleFlatChange(select) {
+        const flatId = parseInt(select.value);
+        const preview = document.getElementById('flatOccupantsPreview');
+        const ownerEl = document.getElementById('previewOwnerName');
+        const tenantEl = document.getElementById('previewTenantName');
+        const badgeEl = document.getElementById('previewOccupancyBadge');
+
+        if (!flatId) {
+            preview.style.display = 'none';
+            return;
+        }
+
+        const flat = flatsData.find(f => f.id === flatId);
+        if (flat) {
+            preview.style.display = 'block';
+            ownerEl.textContent = flat.owner_name || 'No Owner Registered';
+            tenantEl.textContent = flat.tenant_name || 'No Active Tenant';
+            badgeEl.textContent = flat.occupancy_status;
+
+            if (flat.occupancy_status === 'Owner-Occupied') {
+                badgeEl.className = 'badge badge-success';
+            } else if (flat.occupancy_status === 'Tenant-Occupied') {
+                badgeEl.className = 'badge badge-info';
+            } else {
+                badgeEl.className = 'badge badge-inactive';
+            }
+        }
+    }
+
+    function handleCategoryChange(select) {
+        const opt = select.options[select.selectedIndex];
+        const defaultAssign = opt.getAttribute('data-default');
+        if (defaultAssign) {
+            if (defaultAssign === 'Owner') {
+                document.getElementById('assignOwner').checked = true;
+            } else if (defaultAssign === 'Tenant') {
+                document.getElementById('assignTenant').checked = true;
+            } else {
+                document.getElementById('assignBoth').checked = true;
+            }
+            handleAssignmentChange();
+        }
+    }
+
+    function handleAssignmentChange() {
+        const isBoth = document.getElementById('assignBoth').checked;
+        document.getElementById('splitSection').style.display = isBoth ? 'block' : 'none';
+        calculateSplitPreview();
+    }
+
+    function handleSplitTypeChange() {
+        const splitType = document.getElementById('split_type').value;
+        const ownerGrp = document.getElementById('splitOwnerValGroup');
+        const tenantGrp = document.getElementById('splitTenantValGroup');
+        const ownerLbl = document.getElementById('ownerValLabel');
+        const tenantLbl = document.getElementById('tenantValLabel');
+
+        if (splitType === 'Equal') {
+            ownerGrp.style.display = 'none';
+            tenantGrp.style.display = 'none';
+        } else if (splitType === 'Percentage') {
+            ownerGrp.style.display = 'block';
+            tenantGrp.style.display = 'block';
+            ownerLbl.textContent = 'Owner Percentage (%)';
+            tenantLbl.textContent = 'Tenant Percentage (%)';
+        } else if (splitType === 'Fixed') {
+            ownerGrp.style.display = 'block';
+            tenantGrp.style.display = 'block';
+            ownerLbl.textContent = 'Owner Amount (₹)';
+            tenantLbl.textContent = 'Tenant Amount (₹)';
+        }
+        calculateSplitPreview();
+    }
+
+    function handleLateFeeChange() {
+        const type = document.getElementById('late_fee_type').value;
+        const grp = document.getElementById('lateFeeRateGroup');
+        const lbl = document.getElementById('lateFeeRateLabel');
+        if (type === 'None') {
+            grp.style.display = 'none';
+        } else if (type === 'Fixed') {
+            grp.style.display = 'block';
+            lbl.textContent = 'Fixed Late Fee Amount (₹)';
+        } else if (type === 'Percentage') {
+            grp.style.display = 'block';
+            lbl.textContent = 'Late Fee Percentage Rate (%)';
+        }
+    }
+
+    function calculateSplitPreview() {
+        const total = parseFloat(document.getElementById('total_amount').value) || 0;
+        const isBoth = document.getElementById('assignBoth').checked;
+        const splitType = document.getElementById('split_type').value;
+        const ownerEl = document.getElementById('previewOwnerAmt');
+        const tenantEl = document.getElementById('previewTenantAmt');
+        const sumEl = document.getElementById('previewSplitSum');
+        const warnEl = document.getElementById('splitValidationWarning');
+
+        if (!isBoth) {
+            return;
+        }
+
+        let ownerAmt = 0;
+        let tenantAmt = 0;
+
+        if (splitType === 'Equal') {
+            ownerAmt = Math.round((total / 2) * 100) / 100;
+            tenantAmt = Math.round((total - ownerAmt) * 100) / 100;
+        } else if (splitType === 'Percentage') {
+            const ownerPct = parseFloat(document.getElementById('split_owner_val').value) || 0;
+            const tenantPct = parseFloat(document.getElementById('split_tenant_val').value) || 0;
+            ownerAmt = Math.round(((total * ownerPct) / 100) * 100) / 100;
+            tenantAmt = Math.round((total - ownerAmt) * 100) / 100;
+        } else if (splitType === 'Fixed') {
+            ownerAmt = parseFloat(document.getElementById('split_owner_val').value) || 0;
+            tenantAmt = parseFloat(document.getElementById('split_tenant_val').value) || 0;
+        }
+
+        const sum = Math.round((ownerAmt + tenantAmt) * 100) / 100;
+        ownerEl.textContent = '₹' + ownerAmt.toFixed(2);
+        tenantEl.textContent = '₹' + tenantAmt.toFixed(2);
+        sumEl.textContent = '₹' + sum.toFixed(2);
+
+        if (total > 0 && Math.abs(sum - total) > 0.01) {
+            warnEl.style.display = 'block';
+            sumEl.style.color = 'var(--danger)';
+        } else {
+            warnEl.style.display = 'none';
+            sumEl.style.color = 'var(--success)';
+        }
+    }
+
+    // Set default due date to 15 days from now
+    document.addEventListener('DOMContentLoaded', () => {
+        const today = new Date();
+        const dueDate = new Date(today);
+        dueDate.setDate(dueDate.getDate() + 15);
+        document.getElementById('due_date').value = dueDate.toISOString().split('T')[0];
+        document.getElementById('issue_date').value = today.toISOString().split('T')[0];
+    });
+</script>
+{% endblock %}
+

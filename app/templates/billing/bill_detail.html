@@ -1,0 +1,381 @@
+{% extends 'layouts/dashboard_base.html' %}
+
+{% block title %}Bill #{{ bill.bill_number }} | SocietyConnect{% endblock %}
+
+{% block content %}
+<div class="table-container" style="margin-bottom: 2rem;">
+    <!-- Header -->
+    <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem; border-bottom: 1px solid var(--border-color, #E5E7EB); padding-bottom: 1.25rem;">
+        <div>
+            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 6px;">
+                <h1 style="font-size: 1.75rem; margin: 0; color: var(--text-primary);">
+                    {{ bill.title }}
+                </h1>
+                {% if bill.status == 'Paid' %}
+                    <span class="badge badge-success" style="font-size: 0.85rem;">Paid</span>
+                {% elif bill.status == 'Cancelled' %}
+                    <span class="badge badge-inactive" style="font-size: 0.85rem;">Cancelled</span>
+                {% elif bill.status == 'Overdue' %}
+                    <span class="badge badge-danger" style="font-size: 0.85rem;">Overdue</span>
+                {% elif bill.status == 'Partially Paid' %}
+                    <span class="badge badge-warning" style="font-size: 0.85rem;">Partially Paid</span>
+                {% else %}
+                    <span class="badge badge-pending" style="font-size: 0.85rem;">Unpaid</span>
+                {% endif %}
+            </div>
+            <p style="margin: 0; color: var(--text-secondary); font-size: 0.875rem;">
+                Invoice #<strong>{{ bill.bill_number }}</strong> &bull; {{ bill.category.name }} ({{ bill.category.category_type }}) &bull; Flat <strong>{{ bill.flat.flat_number }}</strong>, {{ bill.flat.building.name }}
+            </p>
+        </div>
+        <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+            <a href="{{ url_for('billing.printable_bill', bill_id=bill.id) }}" target="_blank" class="btn btn-secondary btn-sm" style="display: inline-flex; align-items: center; gap: 6px;">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+                Print / Download PDF
+            </a>
+            {% if current_user.is_admin and bill.status != 'Cancelled' and not bill.payments %}
+                <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('cancelModal').style.display = 'block';" style="color: var(--danger); border-color: var(--danger);">
+                    Cancel Bill
+                </button>
+            {% endif %}
+            <a href="{% if current_user.is_admin %}{{ url_for('billing.admin_bills') }}{% else %}{{ url_for('billing.my_bills') }}{% endif %}" class="btn btn-secondary btn-sm">
+                &larr; Back
+            </a>
+        </div>
+    </div>
+
+    <!-- Financial KPI Summary -->
+    <div class="card-grid" style="margin: 1.5rem 0;">
+        <div class="card">
+            <span class="card-desc">Total Billed</span>
+            <div class="card-value" style="font-size: 1.5rem;">₹{{ "{:,.2f}".format(bill.total_amount) }}</div>
+            <span class="card-desc">Issued: {{ bill.issue_date.strftime('%d-%b-%Y') }}</span>
+        </div>
+        <div class="card">
+            <span class="card-desc">Verified Paid</span>
+            <div class="card-value" style="font-size: 1.5rem; color: var(--success);">₹{{ "{:,.2f}".format(bill.total_paid) }}</div>
+            <span class="card-desc">{{ bill.payments|selectattr('status', 'equalto', 'Verified')|list|length }} verified transaction(s)</span>
+        </div>
+        <div class="card">
+            <span class="card-desc">Late Payment Charges</span>
+            <div class="card-value" style="font-size: 1.5rem; color: #9A542E;">₹{{ "{:,.2f}".format(bill.total_late_fees) }}</div>
+            <span class="card-desc">Policy: {{ bill.late_fee_type }}</span>
+        </div>
+        <div class="card">
+            <span class="card-desc">Net Outstanding Balance</span>
+            <div class="card-value" style="font-size: 1.5rem; color: {% if bill.total_outstanding > 0 %}var(--danger){% else %}var(--success){% endif %};">
+                ₹{{ "{:,.2f}".format(bill.total_outstanding) }}
+            </div>
+            <span class="card-desc">Due: {{ bill.due_date.strftime('%d-%b-%Y') }}</span>
+        </div>
+    </div>
+
+    {% if bill.description %}
+    <div style="background: #F8F9FA; border-left: 3px solid var(--primary); padding: 0.75rem 1rem; border-radius: 4px; margin-bottom: 1.5rem;">
+        <strong style="font-size: 0.85rem; color: var(--text-primary);">Description / Meter Notes:</strong>
+        <p style="margin: 4px 0 0 0; font-size: 0.875rem; color: var(--text-secondary);">{{ bill.description }}</p>
+    </div>
+    {% endif %}
+
+    <!-- Allocations Breakdown -->
+    <h3 style="font-size: 1.15rem; color: var(--text-primary); margin-bottom: 0.75rem; display: flex; align-items: center; gap: 8px;">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle></svg>
+        Payable Allocations ({{ bill.allocations|length }})
+    </h3>
+    <table class="custom-table" style="margin-bottom: 2rem;">
+        <thead>
+            <tr>
+                <th>Recipient</th>
+                <th>Role</th>
+                <th>Allocated Share</th>
+                <th>Late Fees</th>
+                <th>Amount Paid</th>
+                <th>Balance Due</th>
+                <th>Status</th>
+                {% if not current_user.is_admin %}
+                    <th style="text-align: right;">Action</th>
+                {% endif %}
+            </tr>
+        </thead>
+        <tbody>
+            {% for a in bill.allocations %}
+            <tr>
+                <td>
+                    <strong>{{ a.user.username }}</strong>
+                    <span style="display: block; font-size: 0.75rem; color: var(--text-muted);">{{ a.user.email }}</span>
+                </td>
+                <td>
+                    {% if a.recipient_role == 'Owner' %}
+                        <span class="badge badge-success">Owner</span>
+                    {% else %}
+                        <span class="badge badge-warning">Tenant</span>
+                    {% endif %}
+                </td>
+                <td style="font-weight: 600;">
+                    ₹{{ "{:,.2f}".format(a.allocated_amount) }}
+                    {% if a.allocated_percentage %}
+                        <span style="font-size: 0.75rem; color: var(--text-muted); font-weight: normal;">({{ a.allocated_percentage }}%)</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if a.total_late_fees > 0 %}
+                        <span style="color: #9A542E; font-weight: 600;">+₹{{ "{:,.2f}".format(a.total_late_fees) }}</span>
+                    {% else %}
+                        <span style="color: var(--text-muted);">₹0.00</span>
+                    {% endif %}
+                </td>
+                <td style="color: var(--success); font-weight: 600;">₹{{ "{:,.2f}".format(a.amount_paid) }}</td>
+                <td>
+                    {% if a.balance_due > 0 %}
+                        <strong style="color: var(--danger);">₹{{ "{:,.2f}".format(a.balance_due) }}</strong>
+                    {% else %}
+                        <span style="color: var(--success); font-weight: 600;">Settled</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if a.status == 'Paid' %}
+                        <span class="badge badge-success">Paid</span>
+                    {% elif a.status == 'Overdue' %}
+                        <span class="badge badge-danger">Overdue</span>
+                    {% elif a.status == 'Partially Paid' %}
+                        <span class="badge badge-warning">Partial</span>
+                    {% elif a.status == 'Cancelled' %}
+                        <span class="badge badge-inactive">Cancelled</span>
+                    {% else %}
+                        <span class="badge badge-pending">Unpaid</span>
+                    {% endif %}
+                </td>
+                {% if not current_user.is_admin %}
+                <td style="text-align: right;">
+                    {% if a.user_id == current_user.id and a.status != 'Paid' and a.status != 'Cancelled' %}
+                        <button type="button" class="btn btn-primary btn-sm" onclick="openPaymentModal({{ a.id }}, '{{ a.balance_due }}')">
+                            Pay ₹{{ "{:,.2f}".format(a.balance_due) }}
+                        </button>
+                    {% endif %}
+                </td>
+                {% endif %}
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <!-- Payments & Transactions History -->
+    <h3 style="font-size: 1.15rem; color: var(--text-primary); margin-bottom: 0.75rem; display: flex; align-items: center; gap: 8px;">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"></polyline></svg>
+        Payment Transactions History ({{ bill.payments|length }})
+    </h3>
+    <table class="custom-table" style="margin-bottom: 2rem;">
+        <thead>
+            <tr>
+                <th>Date</th>
+                <th>Payer</th>
+                <th>Amount</th>
+                <th>Method</th>
+                <th>Reference</th>
+                <th>Verification Status</th>
+                <th>Receipt</th>
+                {% if current_user.is_admin %}
+                    <th style="text-align: right;">Action</th>
+                {% endif %}
+            </tr>
+        </thead>
+        <tbody>
+            {% for p in bill.payments %}
+            <tr>
+                <td style="font-size: 0.85rem;">{{ p.payment_date.strftime('%d-%b-%Y %H:%M') }}</td>
+                <td>
+                    {{ p.user.username }}
+                    <span class="badge badge-info" style="font-size: 0.7rem;">{{ p.allocation.recipient_role }}</span>
+                </td>
+                <td style="font-weight: 700; color: var(--text-primary);">₹{{ "{:,.2f}".format(p.amount_paid) }}</td>
+                <td>{{ p.payment_method }}</td>
+                <td>{{ p.transaction_reference or '—' }}</td>
+                <td>
+                    {% if p.is_successful %}
+                        <span class="badge badge-success">{{ p.status }}</span>
+                        {% if p.gateway_payment_id %}
+                            <span style="display: block; font-size: 0.7rem; color: #2563eb; font-family: monospace;">{{ p.gateway_payment_id }}</span>
+                        {% elif p.verified_by %}
+                            <span style="display: block; font-size: 0.7rem; color: var(--text-muted);">
+                                By: {{ p.verified_by.username }}
+                            </span>
+                        {% endif %}
+                    {% elif p.status == 'Refunded' %}
+                        <span class="badge badge-warning" style="background: #fef3c7; color: #92400e;">Refunded</span>
+                        {% if p.refund_id %}
+                            <span style="display: block; font-size: 0.7rem; color: var(--text-muted); font-family: monospace;">{{ p.refund_id }}</span>
+                        {% endif %}
+                    {% elif p.status == 'Rejected' or p.status == 'Failed' %}
+                        <span class="badge badge-danger">{{ p.status }}</span>
+                    {% elif p.status == 'Cancelled' %}
+                        <span class="badge badge-secondary">Cancelled</span>
+                    {% else %}
+                        <span class="badge badge-warning">{{ p.status }}</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if p.receipt %}
+                        <a href="{{ url_for('billing.printable_receipt', receipt_id=p.receipt.id) }}" target="_blank" class="btn btn-outline btn-sm" style="padding: 2px 8px; font-size: 0.75rem;">
+                            #{{ p.receipt.receipt_number }}
+                        </a>
+                    {% else %}
+                        <span style="color: var(--text-muted); font-size: 0.8rem;">—</span>
+                    {% endif %}
+                </td>
+                {% if current_user.is_admin %}
+                <td style="text-align: right;">
+                    {% if p.status == 'Pending Verification' %}
+                        <div style="display: inline-flex; gap: 6px;">
+                            <form action="{{ url_for('billing.verify_payment', payment_id=p.id) }}" method="POST" style="margin: 0;">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="btn btn-primary btn-sm" style="padding: 3px 8px; font-size: 0.75rem;">Verify</button>
+                            </form>
+                            <form action="{{ url_for('billing.reject_payment', payment_id=p.id) }}" method="POST" style="margin: 0;" onsubmit="return confirm('Reject this payment?');">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="btn btn-outline btn-sm" style="padding: 3px 8px; font-size: 0.75rem; color: var(--danger);">Reject</button>
+                            </form>
+                        </div>
+                    {% elif p.is_successful %}
+                        <form action="{{ url_for('billing.refund_payment', payment_id=p.id) }}" method="POST" style="margin: 0; display: inline;" onsubmit="return confirm('Issue a refund for ₹{{ p.amount_paid }}? This will reverse the allocation credit on the ledger.');">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <input type="hidden" name="refund_reason" value="Admin manual reversal">
+                            <button type="submit" class="btn btn-outline btn-sm" style="padding: 3px 8px; font-size: 0.75rem; color: #b45309; border-color: #fde68a;">Refund</button>
+                        </form>
+                    {% endif %}
+                </td>
+                {% endif %}
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="{% if current_user.is_admin %}8{% else %}7{% endif %}" style="text-align: center; color: var(--text-muted); padding: 1.5rem 0;">
+                    No payment submissions logged yet.
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <!-- Late Fees Section -->
+    {% if bill.late_fees %}
+    <h3 style="font-size: 1.15rem; color: var(--text-primary); margin-bottom: 0.75rem; display: flex; align-items: center; gap: 8px;">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+        Late Fee Charges ({{ bill.late_fees|length }})
+    </h3>
+    <table class="custom-table" style="margin-bottom: 2rem;">
+        <thead>
+            <tr>
+                <th>Applied Date</th>
+                <th>Recipient</th>
+                <th>Policy</th>
+                <th>Fee Amount</th>
+                <th>Waiver Status</th>
+                {% if current_user.is_admin %}
+                    <th style="text-align: right;">Action</th>
+                {% endif %}
+            </tr>
+        </thead>
+        <tbody>
+            {% for lf in bill.late_fees %}
+            <tr>
+                <td>{{ lf.applied_date.strftime('%d-%b-%Y') }}</td>
+                <td>{{ lf.allocation.user.username if lf.allocation and lf.allocation.user else 'All' }}</td>
+                <td>{{ lf.fee_type }} ({{ lf.fee_rate }})</td>
+                <td style="font-weight: 700; color: #9A542E;">₹{{ "{:,.2f}".format(lf.fee_amount) }}</td>
+                <td>
+                    {% if lf.is_waived %}
+                        <span class="badge badge-success">Waived</span>
+                        <span style="display: block; font-size: 0.72rem; color: var(--text-muted);">
+                            By {{ lf.waived_by.username if lf.waived_by else 'Admin' }}: "{{ lf.waiver_reason }}"
+                        </span>
+                    {% else %}
+                        <span class="badge badge-danger">Active</span>
+                    {% endif %}
+                </td>
+                {% if current_user.is_admin %}
+                <td style="text-align: right;">
+                    {% if not lf.is_waived %}
+                        <button type="button" class="btn btn-outline btn-sm" style="padding: 2px 8px; font-size: 0.75rem;" onclick="openWaiverModal({{ lf.id }}, '{{ lf.fee_amount }}')">
+                            Waive Fee
+                        </button>
+                    {% endif %}
+                </td>
+                {% endif %}
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% endif %}
+
+    <!-- Attachments Section -->
+    {% if bill.attachments %}
+    <h3 style="font-size: 1.15rem; color: var(--text-primary); margin-bottom: 0.75rem;">Attached Invoices & Documents</h3>
+    <ul style="list-style: none; padding: 0; margin-bottom: 1.5rem;">
+        {% for att in bill.attachments %}
+        <li style="display: flex; align-items: center; justify-content: space-between; background: #F8F9FA; padding: 0.75rem 1rem; border-radius: 6px; margin-bottom: 6px; border: 1px solid #E5E7EB;">
+            <div style="display: flex; align-items: center; gap: 8px;">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path></svg>
+                <span style="font-weight: 500;">{{ att.file_name }}</span>
+            </div>
+            <a href="{{ url_for('uploaded_file', filename=att.file_path) }}" target="_blank" class="btn btn-secondary btn-sm" style="padding: 3px 10px;">
+                Download
+            </a>
+        </li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+</div>
+
+<!-- Admin Cancellation Modal -->
+{% if current_user.is_admin and bill.status != 'Cancelled' %}
+<div id="cancelModal" class="modal" style="display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5);">
+    <div style="background: #FFFFFF; max-width: 500px; margin: 10% auto; padding: 2rem; border-radius: 12px; box-shadow: 0 10px 25px rgba(0,0,0,0.15);">
+        <h3 style="margin-top: 0; color: var(--danger);">Confirm Bill Cancellation</h3>
+        <p style="font-size: 0.9rem; color: var(--text-secondary);">
+            Are you sure you want to cancel Bill #{{ bill.bill_number }}? All unpaid allocations will be cancelled and an audit notification will be sent to residents.
+        </p>
+        <form action="{{ url_for('billing.cancel_bill', bill_id=bill.id) }}" method="POST">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="form-group" style="margin-bottom: 1.25rem;">
+                <label class="form-label" for="cancellation_reason">Cancellation Reason <span style="color: var(--danger);">*</span></label>
+                <textarea name="cancellation_reason" id="cancellation_reason" class="form-control" rows="3" required placeholder="Document the reason for cancellation..."></textarea>
+            </div>
+            <div style="display: flex; justify-content: flex-end; gap: 8px;">
+                <button type="button" class="btn btn-secondary" onclick="document.getElementById('cancelModal').style.display='none';">Dismiss</button>
+                <button type="submit" class="btn btn-danger">Confirm Cancellation</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+<!-- Admin Late Fee Waiver Modal -->
+{% if current_user.is_admin %}
+<div id="waiverModal" class="modal" style="display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5);">
+    <div style="background: #FFFFFF; max-width: 480px; margin: 10% auto; padding: 2rem; border-radius: 12px; box-shadow: 0 10px 25px rgba(0,0,0,0.15);">
+        <h3 style="margin-top: 0; color: var(--primary);">Waive Late Payment Fee</h3>
+        <p style="font-size: 0.9rem; color: var(--text-secondary);">
+            Waiving fee of <strong id="waiverAmountText">₹0.00</strong>. Document an administrative reason for the audit trail:
+        </p>
+        <form id="waiverForm" method="POST" action="">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="form-group" style="margin-bottom: 1.25rem;">
+                <label class="form-label" for="waiver_reason">Waiver Reason <span style="color: var(--danger);">*</span></label>
+                <textarea name="waiver_reason" id="waiver_reason" class="form-control" rows="3" required placeholder="e.g. Bank technical outage, administrative discretion..."></textarea>
+            </div>
+            <div style="display: flex; justify-content: flex-end; gap: 8px;">
+                <button type="button" class="btn btn-secondary" onclick="document.getElementById('waiverModal').style.display='none';">Cancel</button>
+                <button type="submit" class="btn btn-primary">Submit Waiver</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+<script>
+    function openWaiverModal(feeId, amount) {
+        document.getElementById('waiverForm').action = "/billing/late-fee/waive/" + feeId;
+        document.getElementById('waiverAmountText').textContent = "₹" + amount;
+        document.getElementById('waiverModal').style.display = 'block';
+    }
+</script>
+{% endblock %}
+

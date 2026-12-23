@@ -1,0 +1,454 @@
+{% extends "layouts/base.html" %}
+
+{% block title %}Checkout - Bill #{{ bill.bill_number }} | SocietyConnect{% endblock %}
+
+{% block content %}
+<div class="content-body" style="padding: 24px; max-width: 1000px; margin: 0 auto; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
+    <!-- Navigation & Header -->
+    <div style="margin-bottom: 24px;">
+        <a href="{{ url_for('billing.allocation_detail', allocation_id=allocation.id) }}" style="color: #64748b; text-decoration: none; font-size: 0.875rem; display: inline-flex; align-items: center; gap: 6px; margin-bottom: 8px;">
+            &larr; Back to Bill Details
+        </a>
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+            <div>
+                <h1 style="font-size: 1.6rem; font-weight: 800; color: #0f172a; margin: 0; display: flex; align-items: center; gap: 10px;">
+                    <span>Secure Checkout</span>
+                    <span style="font-size: 0.75rem; font-weight: 700; color: #059669; background: #ecfdf5; border: 1px solid #a7f3d0; padding: 3px 8px; border-radius: 999px;">
+                        🔒 256-Bit SSL Encrypted
+                    </span>
+                </h1>
+                <p style="color: #64748b; font-size: 0.875rem; margin: 4px 0 0 0;">
+                    Complete online payment for <strong>{{ bill.title }}</strong> (Bill #{{ bill.bill_number }})
+                </p>
+            </div>
+            <div>
+                <span style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem; color: #475569; background: #f8fafc; border: 1px solid #e2e8f0; padding: 6px 12px; border-radius: 8px;">
+                    Flat <strong>{{ bill.flat.flat_number if bill.flat else 'N/A' }}</strong> &bull; {{ allocation.party_type }} Share
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Error/Notice Alert Box -->
+    <div id="alertBox" style="display: none; padding: 14px 18px; border-radius: 10px; margin-bottom: 20px; font-size: 0.9rem; font-weight: 500;"></div>
+
+    {% if not is_configured %}
+    <div style="background: #fffbeb; border: 1px solid #fde68a; color: #92400e; padding: 14px 18px; border-radius: 10px; margin-bottom: 24px; font-size: 0.875rem; display: flex; align-items: center; gap: 10px;">
+        <span style="font-size: 1.25rem;">⚠️</span>
+        <div>
+            <strong>Gateway Notice (Test / Sandbox Mode):</strong> Razorpay API keys are currently running in development/test credentials. Transactions processed will use test payment methods.
+        </div>
+    </div>
+    {% endif %}
+
+    <div style="display: grid; grid-template-columns: 1.4fr 1fr; gap: 24px; align-items: start;">
+        <!-- Left Column: Bill Breakdown & Payment Amount -->
+        <div style="display: flex; flex-direction: column; gap: 20px;">
+            <!-- Bill Summary Card -->
+            <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 22px; box-shadow: 0 1px 3px rgba(0,0,0,0.04);">
+                <h2 style="font-size: 1.1rem; font-weight: 700; color: #0f172a; margin: 0 0 16px 0; border-bottom: 1px solid #f1f5f9; padding-bottom: 10px;">
+                    Bill & Allocation Breakdown
+                </h2>
+                
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; font-size: 0.85rem;">
+                    <div>
+                        <span style="color: #64748b;">Bill Number:</span>
+                        <div style="font-weight: 700; color: #1e293b;">{{ bill.bill_number }}</div>
+                    </div>
+                    <div>
+                        <span style="color: #64748b;">Category:</span>
+                        <div style="font-weight: 700; color: #1e293b;">{{ bill.category.name if bill.category else 'General' }}</div>
+                    </div>
+                    <div>
+                        <span style="color: #64748b;">Billing Period:</span>
+                        <div style="font-weight: 600; color: #334155;">{{ bill.billing_period }}</div>
+                    </div>
+                    <div>
+                        <span style="color: #64748b;">Due Date:</span>
+                        <div style="font-weight: 600; color: {{ '#dc2626' if bill.is_overdue else '#334155' }};">
+                            {{ bill.due_date.strftime('%d %b %Y') }}
+                            {% if bill.is_overdue %}<span style="font-size: 0.75rem; font-weight: 700;">(Overdue)</span>{% endif %}
+                        </div>
+                    </div>
+                </div>
+
+                <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px; margin-top: 8px;">
+                    <table style="width: 100%; border-collapse: collapse; font-size: 0.875rem;">
+                        <tbody>
+                            <tr>
+                                <td style="padding: 6px 0; color: #475569;">Allocated Share:</td>
+                                <td style="padding: 6px 0; text-align: right; font-weight: 600; color: #1e293b;">₹{{ "%.2f"|format(allocation.allocated_amount) }}</td>
+                            </tr>
+                            {% if allocation.late_fee_amount > 0 %}
+                            <tr>
+                                <td style="padding: 6px 0; color: #dc2626;">Late Fee Applied:</td>
+                                <td style="padding: 6px 0; text-align: right; font-weight: 600; color: #dc2626;">+ ₹{{ "%.2f"|format(allocation.late_fee_amount) }}</td>
+                            </tr>
+                            {% endif %}
+                            {% if allocation.paid_amount > 0 %}
+                            <tr>
+                                <td style="padding: 6px 0; color: #059669;">Less Amount Already Paid:</td>
+                                <td style="padding: 6px 0; text-align: right; font-weight: 600; color: #059669;">- ₹{{ "%.2f"|format(allocation.paid_amount) }}</td>
+                            </tr>
+                            {% endif %}
+                            <tr style="border-top: 1px dashed #cbd5e1;">
+                                <td style="padding: 10px 0 4px 0; font-weight: 800; color: #0f172a; font-size: 0.95rem;">Outstanding Balance Due:</td>
+                                <td style="padding: 10px 0 4px 0; text-align: right; font-weight: 800; color: #0f172a; font-size: 1.1rem;">₹{{ "%.2f"|format(allocation.balance_due) }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Amount to Pay Selection -->
+            <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 22px; box-shadow: 0 1px 3px rgba(0,0,0,0.04);">
+                <h2 style="font-size: 1.1rem; font-weight: 700; color: #0f172a; margin: 0 0 14px 0;">
+                    Choose Payment Amount
+                </h2>
+
+                <div style="display: flex; flex-direction: column; gap: 12px;">
+                    <!-- Option 1: Full Outstanding Balance -->
+                    <label style="display: flex; align-items: center; justify-content: space-between; border: 2px solid #2563eb; background: #eff6ff; padding: 14px 18px; border-radius: 10px; cursor: pointer; transition: all 0.15s;" id="labelFullAmount">
+                        <div style="display: flex; align-items: center; gap: 10px;">
+                            <input type="radio" name="paymentOption" id="optFull" value="full" checked onchange="handlePaymentOptionChange()" style="width: 18px; height: 18px; accent-color: #2563eb;">
+                            <div>
+                                <div style="font-weight: 700; color: #1e293b; font-size: 0.95rem;">Pay Full Balance</div>
+                                <div style="font-size: 0.8rem; color: #64748b;">Clear the complete outstanding balance now</div>
+                            </div>
+                        </div>
+                        <div style="font-size: 1.15rem; font-weight: 800; color: #2563eb;">
+                            ₹{{ "%.2f"|format(allocation.balance_due) }}
+                        </div>
+                    </label>
+
+                    <!-- Option 2: Partial Amount -->
+                    <label style="display: flex; flex-direction: column; border: 1px solid #cbd5e1; background: #ffffff; padding: 14px 18px; border-radius: 10px; cursor: pointer; transition: all 0.15s;" id="labelPartialAmount">
+                        <div style="display: flex; align-items: center; justify-content: space-between;">
+                            <div style="display: flex; align-items: center; gap: 10px;">
+                                <input type="radio" name="paymentOption" id="optPartial" value="partial" onchange="handlePaymentOptionChange()" style="width: 18px; height: 18px; accent-color: #2563eb;">
+                                <div>
+                                    <div style="font-weight: 700; color: #1e293b; font-size: 0.95rem;">Pay Other / Partial Amount</div>
+                                    <div style="font-size: 0.8rem; color: #64748b;">Specify an instalment (Min ₹1.00 &bull; Max ₹{{ "%.2f"|format(allocation.balance_due) }})</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div id="partialInputWrapper" style="display: none; margin-top: 12px; padding-left: 28px;">
+                            <div style="position: relative; max-width: 240px;">
+                                <span style="position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-weight: 700; color: #64748b;">₹</span>
+                                <input type="number" id="customAmountInput" step="0.01" min="1.00" max="{{ allocation.balance_due }}" placeholder="0.00" oninput="updateCustomAmount()" style="width: 100%; padding: 8px 12px 8px 28px; border: 1px solid #94a3b8; border-radius: 6px; font-size: 1rem; font-weight: 700; font-family: monospace;">
+                            </div>
+                            <div id="customAmountError" style="color: #dc2626; font-size: 0.75rem; margin-top: 4px; display: none;"></div>
+                        </div>
+                    </label>
+                </div>
+            </div>
+
+            <!-- Supported Gateways & Methods -->
+            <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px;">
+                <h3 style="font-size: 0.9rem; font-weight: 700; color: #475569; text-transform: uppercase; margin: 0 0 12px 0;">
+                    Supported Payment Options
+                </h3>
+                <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+                    <div style="background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 6px; padding: 6px 12px; font-size: 0.8rem; font-weight: 600; color: #334155; display: inline-flex; align-items: center; gap: 6px;">
+                        <span>⚡</span> UPI (GPay, PhonePe, Paytm, BHIM)
+                    </div>
+                    <div style="background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 6px; padding: 6px 12px; font-size: 0.8rem; font-weight: 600; color: #334155; display: inline-flex; align-items: center; gap: 6px;">
+                        <span>💳</span> Credit & Debit Cards (Visa, Mastercard, RuPay)
+                    </div>
+                    <div style="background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 6px; padding: 6px 12px; font-size: 0.8rem; font-weight: 600; color: #334155; display: inline-flex; align-items: center; gap: 6px;">
+                        <span>🏦</span> Net Banking (50+ Indian Banks)
+                    </div>
+                    <div style="background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 6px; padding: 6px 12px; font-size: 0.8rem; font-weight: 600; color: #334155; display: inline-flex; align-items: center; gap: 6px;">
+                        <span>👛</span> Wallets (Amazon Pay, Mobikwik)
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Column: Checkout Summary & Pay Button -->
+        <div style="position: sticky; top: 20px; display: flex; flex-direction: column; gap: 16px;">
+            <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 12px; padding: 24px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);">
+                <div style="font-size: 0.85rem; font-weight: 700; color: #64748b; text-transform: uppercase;">Payment Summary</div>
+                
+                <div style="margin: 16px 0; border-top: 1px solid #f1f5f9; padding-top: 14px;">
+                    <div style="display: flex; justify-content: space-between; font-size: 0.9rem; color: #475569; margin-bottom: 8px;">
+                        <span>Subtotal:</span>
+                        <span id="displaySubtotal" style="font-weight: 600;">₹{{ "%.2f"|format(allocation.balance_due) }}</span>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; font-size: 0.9rem; color: #475569; margin-bottom: 8px;">
+                        <span>Platform / Gateway Fee:</span>
+                        <span style="font-weight: 600; color: #059669;">₹0.00 (Free)</span>
+                    </div>
+                    <div style="border-top: 1px dashed #cbd5e1; margin-top: 10px; padding-top: 12px; display: flex; justify-content: space-between; align-items: baseline;">
+                        <span style="font-weight: 800; color: #0f172a; font-size: 1rem;">Total Payable:</span>
+                        <span id="displayTotalPayable" style="font-weight: 900; color: #2563eb; font-size: 1.45rem;">₹{{ "%.2f"|format(allocation.balance_due) }}</span>
+                    </div>
+                </div>
+
+                <!-- Pay Button -->
+                <button id="payNowBtn" onclick="initiatePayment()" style="width: 100%; padding: 14px; background: #2563eb; color: #ffffff; border: none; border-radius: 8px; font-size: 1rem; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; transition: background 0.15s; box-shadow: 0 2px 4px rgba(37,99,235,0.2);">
+                    <span id="payBtnIcon">🔒</span>
+                    <span id="payBtnText">Pay Now with Razorpay</span>
+                    <span id="payBtnSpinner" style="display: none;">⏳ Processing...</span>
+                </button>
+
+                <div style="margin-top: 12px; text-align: center;">
+                    <a href="{{ url_for('billing.allocation_detail', allocation_id=allocation.id) }}" style="color: #64748b; text-decoration: none; font-size: 0.85rem; font-weight: 500;">
+                        Cancel and return
+                    </a>
+                </div>
+
+                <!-- Trust Badges -->
+                <div style="margin-top: 20px; padding-top: 16px; border-top: 1px solid #f1f5f9; display: flex; flex-direction: column; gap: 8px; font-size: 0.75rem; color: #64748b;">
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <span style="color: #059669; font-weight: bold;">✓</span> 100% Secure PCI-DSS Level 1 compliant gateway
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <span style="color: #059669; font-weight: bold;">✓</span> Instant digital receipt generated upon completion
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <span style="color: #059669; font-weight: bold;">✓</span> Zero storage of sensitive card or UPI PIN credentials
+                    </div>
+                </div>
+            </div>
+
+            <div style="text-align: center;">
+                <span style="font-size: 0.75rem; color: #94a3b8;">
+                    Powered by <strong>Razorpay Payment Suite</strong>
+                </span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Razorpay Official Checkout Script -->
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+
+<script>
+    const maxBalance = parseFloat("{{ allocation.balance_due }}");
+    let currentSelectedAmount = maxBalance;
+
+    function showAlert(message, type = 'error') {
+        const box = document.getElementById('alertBox');
+        box.style.display = 'block';
+        if (type === 'error') {
+            box.style.background = '#fef2f2';
+            box.style.border = '1px solid #fecaca';
+            box.style.color = '#991b1b';
+        } else if (type === 'success') {
+            box.style.background = '#ecfdf5';
+            box.style.border = '1px solid #a7f3d0';
+            box.style.color = '#065f46';
+        } else {
+            box.style.background = '#eff6ff';
+            box.style.border = '1px solid #bfdbfe';
+            box.style.color = '#1e40af';
+        }
+        box.innerHTML = message;
+        box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    function hideAlert() {
+        document.getElementById('alertBox').style.display = 'none';
+    }
+
+    function handlePaymentOptionChange() {
+        hideAlert();
+        const isFull = document.getElementById('optFull').checked;
+        const fullLabel = document.getElementById('labelFullAmount');
+        const partialLabel = document.getElementById('labelPartialAmount');
+        const partialWrapper = document.getElementById('partialInputWrapper');
+
+        if (isFull) {
+            fullLabel.style.border = '2px solid #2563eb';
+            fullLabel.style.background = '#eff6ff';
+            partialLabel.style.border = '1px solid #cbd5e1';
+            partialLabel.style.background = '#ffffff';
+            partialWrapper.style.display = 'none';
+            currentSelectedAmount = maxBalance;
+        } else {
+            partialLabel.style.border = '2px solid #2563eb';
+            partialLabel.style.background = '#eff6ff';
+            fullLabel.style.border = '1px solid #cbd5e1';
+            fullLabel.style.background = '#ffffff';
+            partialWrapper.style.display = 'block';
+            updateCustomAmount();
+        }
+        updateDisplayAmounts();
+    }
+
+    function updateCustomAmount() {
+        const input = document.getElementById('customAmountInput');
+        const err = document.getElementById('customAmountError');
+        const val = parseFloat(input.value);
+
+        if (isNaN(val) || val <= 0) {
+            err.style.display = 'block';
+            err.textContent = 'Please enter an amount greater than ₹0.00';
+            currentSelectedAmount = 0;
+        } else if (val < 1.00) {
+            err.style.display = 'block';
+            err.textContent = 'Minimum payment is ₹1.00';
+            currentSelectedAmount = val;
+        } else if (val > maxBalance) {
+            err.style.display = 'block';
+            err.textContent = 'Amount cannot exceed balance of ₹' + maxBalance.toFixed(2);
+            currentSelectedAmount = val;
+        } else {
+            err.style.display = 'none';
+            currentSelectedAmount = val;
+        }
+        updateDisplayAmounts();
+    }
+
+    function updateDisplayAmounts() {
+        const amtStr = '₹' + (currentSelectedAmount > 0 ? currentSelectedAmount.toFixed(2) : '0.00');
+        document.getElementById('displaySubtotal').textContent = amtStr;
+        document.getElementById('displayTotalPayable').textContent = amtStr;
+    }
+
+    function setButtonLoading(loading) {
+        const btn = document.getElementById('payNowBtn');
+        const icon = document.getElementById('payBtnIcon');
+        const text = document.getElementById('payBtnText');
+        const spinner = document.getElementById('payBtnSpinner');
+
+        if (loading) {
+            btn.disabled = true;
+            btn.style.opacity = '0.7';
+            btn.style.cursor = 'not-allowed';
+            icon.style.display = 'none';
+            text.style.display = 'none';
+            spinner.style.display = 'inline';
+        } else {
+            btn.disabled = false;
+            btn.style.opacity = '1';
+            btn.style.cursor = 'pointer';
+            icon.style.display = 'inline';
+            text.style.display = 'inline';
+            spinner.style.display = 'none';
+        }
+    }
+
+    async function initiatePayment() {
+        hideAlert();
+        const isFull = document.getElementById('optFull').checked;
+        let paymentType = 'full';
+        let amount = null;
+
+        if (!isFull) {
+            paymentType = 'partial';
+            const inputVal = parseFloat(document.getElementById('customAmountInput').value);
+            if (isNaN(inputVal) || inputVal < 1.00 || inputVal > maxBalance) {
+                showAlert('Please provide a valid partial payment amount between ₹1.00 and ₹' + maxBalance.toFixed(2));
+                return;
+            }
+            amount = inputVal;
+        }
+
+        setButtonLoading(true);
+
+        try {
+            // 1. Create server-side order with backend amount verification
+            const createRes = await fetch("{{ url_for('billing.create_checkout_order', allocation_id=allocation.id) }}", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRFToken": "{{ csrf_token() }}"
+                },
+                body: JSON.stringify({
+                    payment_type: paymentType,
+                    amount: amount
+                })
+            });
+
+            const createData = await createRes.json();
+            if (!createRes.ok || !createData.success) {
+                setButtonLoading(false);
+                showAlert(createData.error || 'Failed to initiate payment gateway order.');
+                return;
+            }
+
+            const currentPaymentId = createData.payment_id;
+
+            // 2. Configure Razorpay Checkout options
+            const options = {
+                key: createData.key_id,
+                amount: createData.order.amount,
+                currency: createData.order.currency,
+                name: "SocietyConnect",
+                description: createData.bill_title + " (#" + createData.bill_number + ")",
+                order_id: createData.order.id,
+                prefill: {
+                    name: createData.user_name || "",
+                    email: createData.user_email || "",
+                    contact: createData.user_phone || ""
+                },
+                theme: {
+                    color: "#2563eb"
+                },
+                handler: async function (response) {
+                    // 3. Cryptographic server-side verification
+                    setButtonLoading(true);
+                    showAlert("Verifying payment signature with gateway...", "info");
+
+                    try {
+                        const verifyRes = await fetch("{{ url_for('billing.verify_checkout_payment') }}", {
+                            method: "POST",
+                            headers: {
+                                "Content-Type": "application/json",
+                                "X-CSRFToken": "{{ csrf_token() }}"
+                            },
+                            body: JSON.stringify({
+                                payment_id: currentPaymentId,
+                                razorpay_payment_id: response.razorpay_payment_id,
+                                razorpay_order_id: response.razorpay_order_id,
+                                razorpay_signature: response.razorpay_signature
+                            })
+                        });
+
+                        const verifyData = await verifyRes.json();
+                        if (verifyRes.ok && verifyData.success) {
+                            window.location.href = verifyData.redirect_url;
+                        } else {
+                            setButtonLoading(false);
+                            showAlert("Payment verification failed: " + (verifyData.error || "Unknown signature error."));
+                        }
+                    } catch (vErr) {
+                        setButtonLoading(false);
+                        showAlert("Network error during payment verification. Please check your bills page.");
+                    }
+                },
+                modal: {
+                    ondismiss: function () {
+                        setButtonLoading(false);
+                        // Notify backend of modal cancellation
+                        fetch("{{ url_for('billing.cancel_checkout_payment') }}", {
+                            method: "POST",
+                            headers: {
+                                "Content-Type": "application/json",
+                                "X-CSRFToken": "{{ csrf_token() }}"
+                            },
+                            body: JSON.stringify({
+                                payment_id: currentPaymentId
+                            })
+                        }).catch(() => {});
+                        showAlert("Payment checkout was closed or cancelled.", "info");
+                    }
+                }
+            };
+
+            const rzp = new Razorpay(options);
+            rzp.on('payment.failed', function (response) {
+                setButtonLoading(false);
+                showAlert("Payment failed: " + (response.error.description || "The gateway rejected the transaction."));
+            });
+            rzp.open();
+
+        } catch (err) {
+            setButtonLoading(false);
+            showAlert("An unexpected error occurred while communicating with the payment server.");
+        }
+    }
+</script>
+{% endblock %}

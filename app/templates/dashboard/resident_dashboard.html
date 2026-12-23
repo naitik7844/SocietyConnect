@@ -1,0 +1,375 @@
+{% extends 'layouts/dashboard_base.html' %}
+
+{% block title %}Resident Desk | SocietyConnect{% endblock %}
+
+{% block content %}
+<div class="table-header-row">
+    <div>
+        <h1 class="table-title" style="font-size: 2rem;">Welcome to Flat {{ stats.flat_number }}</h1>
+        <p style="color: var(--text-secondary);">{{ stats.building_name }} • Occupancy: {{ stats.occupancy_status }}</p>
+    </div>
+</div>
+
+<div class="card-grid">
+    <a href="{{ url_for('maintenance.list_bills', status='Unpaid') }}" class="card" id="card-unpaid-bills" title="View maintenance invoices">
+        <div class="card-header">
+            <span class="card-desc">Unpaid Bills</span>
+            <div class="card-icon stat-payments">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"></line><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
+            </div>
+        </div>
+        <div class="card-value">{{ stats.unpaid_bills_count }}</div>
+        <span class="card-desc">Maintenance invoices due</span>
+    </a>
+    
+    <a href="{{ url_for('complaint.list_complaints', status='Pending') }}" class="card" id="card-resident-complaints" title="Track complaints">
+        <div class="card-header">
+            <span class="card-desc">Pending Complaints</span>
+            <div class="card-icon stat-complaints">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+            </div>
+        </div>
+        <div class="card-value">{{ stats.pending_complaints_count }}</div>
+        <span class="card-desc">Active tickets tracked</span>
+    </a>
+</div>
+
+<div style="display: grid; grid-template-columns: 2fr 1fr; gap: 1.5rem; margin-top: 2rem;">
+    <div style="display: flex; flex-direction: column; gap: 1.5rem;">
+        <!-- Maintenance Invoices -->
+        <div class="table-container">
+            <h3 class="table-title" style="margin-bottom: 1.5rem;">Maintenance Invoices</h3>
+            <table class="custom-table">
+                <thead>
+                    <tr>
+                        <th>Bill Details</th>
+                        <th>Amount</th>
+                        <th>Due Date</th>
+                        <th>Status</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for bill in bills %}
+                        <tr>
+                            <td>
+                                <strong style="color: var(--text-primary);">{{ bill.title }}</strong>
+                                <span style="display: block; font-size: 0.75rem; color: var(--text-muted);">Billed on: {{ bill.bill_date.strftime('%Y-%m-%d') if bill.bill_date else '' }}</span>
+                            </td>
+                            <td style="font-weight: 600; color: var(--text-primary);">${{ bill.amount }}</td>
+                            <td>{{ bill.due_date.strftime('%Y-%m-%d') if bill.due_date else '' }}</td>
+                            <td>
+                                {% if bill.status == 'Unpaid' %}
+                                    <span class="badge badge-danger">Unpaid</span>
+                                {% else %}
+                                    <span class="badge badge-success">Paid</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if bill.status == 'Unpaid' %}
+                                    <button class="btn btn-primary btn-sm" onclick="openPaymentModal({{ bill.id }}, '{{ bill.title }}', {{ bill.amount }})">Pay Now</button>
+                                {% else %}
+                                    <span style="color: var(--text-muted); font-size: 0.85rem;">Completed</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% else %}
+                        <tr>
+                            <td colspan="5" style="text-align: center; color: var(--text-muted);">No invoices logged.</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Complaints History -->
+        <div class="table-container">
+            <div class="table-header-row">
+                <h3 class="table-title">My Filed Complaints</h3>
+                <a href="{{ url_for('complaint.add_complaint') }}" class="btn btn-primary btn-sm">File Complaint</a>
+            </div>
+            <table class="custom-table">
+                <thead>
+                    <tr>
+                        <th>Title</th>
+                        <th>Category</th>
+                        <th>Assigned Staff</th>
+                        <th>Status</th>
+                        <th>Filed On</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for complaint in complaints %}
+                        <tr>
+                            <td>
+                                <a href="{{ url_for('complaint.view_complaint', complaint_id=complaint.id) }}" style="color: var(--text-primary); text-decoration: none; font-weight: 600;">
+                                    {{ complaint.title }}
+                                </a>
+                                <span style="display: block; font-size: 0.825rem; color: var(--text-muted);">{{ complaint.description[:60] }}{% if complaint.description|length > 60 %}...{% endif %}</span>
+                            </td>
+                            <td>{{ complaint.category }}</td>
+                            <td>
+                                {% if complaint.assigned_staff %}
+                                    <strong style="color: var(--text-primary); font-size: 0.85rem;">{{ complaint.assigned_staff.name }}</strong>
+                                    <span style="display: block; font-size: 0.75rem; color: var(--text-muted);">{{ complaint.assigned_staff.designation }}</span>
+                                {% else %}
+                                    <span style="color: var(--text-muted); font-size: 0.8rem; font-style: italic;">Awaiting assignment</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if complaint.status == 'Pending' %}
+                                    <span class="badge badge-danger">Pending</span>
+                                {% elif complaint.status == 'Assigned' %}
+                                    <span class="badge badge-info" style="background: #E0F2FE; color: #0369A1; border: 1px solid #BAE6FD;">Assigned</span>
+                                {% elif complaint.status == 'In Progress' %}
+                                    <span class="badge badge-warning">In Progress</span>
+                                {% else %}
+                                    <span class="badge badge-success">Resolved</span>
+                                {% endif %}
+                            </td>
+                            <td style="font-size: 0.85rem;">{{ complaint.created_at.strftime('%Y-%m-%d') }}</td>
+                            <td>
+                                <a href="{{ url_for('complaint.view_complaint', complaint_id=complaint.id) }}" class="btn btn-secondary btn-sm" style="font-size: 0.775rem; padding: 0.2rem 0.5rem; text-decoration: none;">
+                                    View Details
+                                </a>
+                            </td>
+                        </tr>
+                    {% else %}
+                        <tr>
+                            <td colspan="6" style="text-align: center; color: var(--text-muted); padding: 1.5rem 0;">No complaints raised yet.</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Announcement Board -->
+    <div class="table-container">
+        <h3 class="table-title" style="margin-bottom: 1.5rem;">Notice Board</h3>
+        <div style="display: flex; flex-direction: column; gap: 1rem;">
+            {% for notice in notices %}
+                <div style="background: var(--very-light-sage); padding: 1rem; border-radius: 8px; border: 1px solid var(--light-sage);">
+                    <h4 style="margin-bottom: 0.25rem; color: var(--text-primary);">{{ notice.title }}</h4>
+                    <p style="font-size: 0.85rem; color: var(--text-secondary); line-height: 1.4;">
+                        {{ notice.content }}
+                    </p>
+                    <span style="font-size: 0.75rem; color: var(--primary-color); font-weight: 600; display: block; margin-top: 0.5rem;">
+                        Posted: {{ notice.created_at.strftime('%Y-%m-%d') }}
+                    </span>
+                </div>
+            {% else %}
+                <p style="color: var(--text-muted); text-align: center; font-size: 0.9rem;">No active notices.</p>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+
+<!-- Modal -->
+<div class="modal" id="payment-modal" style="display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background: rgba(15, 23, 42, 0.6); backdrop-filter: blur(4px); overflow-y: auto; padding: 20px 10px;">
+    <div style="background: #FFFFFF; max-width: 600px; margin: 30px auto; padding: 24px; border-radius: 16px; box-shadow: 0 20px 40px rgba(0,0,0,0.2); border: 1px solid #E2E8F0;">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; padding-bottom: 14px; border-bottom: 1px solid #F1F5F9;">
+            <div>
+                <h3 style="margin: 0; color: #0F172A; font-size: 1.25rem; font-weight: 800;">Pay Maintenance Bill</h3>
+                <span id="modal-bill-title" style="font-size: 0.85rem; color: #64748B; margin-top: 4px; display: block;">Maintenance Invoice</span>
+            </div>
+            <button type="button" class="modal-close" onclick="closeModal('payment-modal')" style="background: #F1F5F9; border: none; font-size: 1.25rem; width: 32px; height: 32px; border-radius: 50%; cursor: pointer; color: #64748B; display: flex; align-items: center; justify-content: center;">&times;</button>
+        </div>
+
+        <div style="background: #F8FAFC; padding: 12px 16px; border-radius: 10px; margin: 16px 0; display: flex; justify-content: space-between; align-items: center; border: 1px solid #E2E8F0;">
+            <span style="font-size: 0.8rem; font-weight: 600; color: #64748B;">Amount Payable:</span>
+            <strong id="modal-bill-amount" style="font-size: 1.3rem; color: #059669; font-family: 'JetBrains Mono', monospace;">$0.00</strong>
+        </div>
+
+        <form id="payment-form" action="" method="POST">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="payment_method" id="dash_payment_method" value="UPI">
+
+            <label style="font-size: 0.75rem; font-weight: 700; color: #64748B; text-transform: uppercase; letter-spacing: 0.05em; display: block; margin-bottom: 8px;">Select Payment Mode</label>
+            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 16px;">
+                <button type="button" class="dash-pm-pill active" onclick="selectDashPaymentMethod('UPI')" data-method="UPI">
+                    <span style="font-size: 1.2rem;">⚡</span>
+                    <span style="font-size: 0.75rem; font-weight: 700;">UPI / QR</span>
+                </button>
+                <button type="button" class="dash-pm-pill" onclick="selectDashPaymentMethod('Card')" data-method="Card">
+                    <span style="font-size: 1.2rem;">💳</span>
+                    <span style="font-size: 0.75rem; font-weight: 700;">Cards</span>
+                </button>
+                <button type="button" class="dash-pm-pill" onclick="selectDashPaymentMethod('NetBanking')" data-method="NetBanking">
+                    <span style="font-size: 1.2rem;">🏛️</span>
+                    <span style="font-size: 0.75rem; font-weight: 700;">Net Banking</span>
+                </button>
+                <button type="button" class="dash-pm-pill" onclick="selectDashPaymentMethod('Bank Transfer')" data-method="Bank Transfer">
+                    <span style="font-size: 1.2rem;">🏦</span>
+                    <span style="font-size: 0.75rem; font-weight: 700;">NEFT / IMPS</span>
+                </button>
+                <button type="button" class="dash-pm-pill" onclick="selectDashPaymentMethod('Cheque')" data-method="Cheque">
+                    <span style="font-size: 1.2rem;">📝</span>
+                    <span style="font-size: 0.75rem; font-weight: 700;">Cheque</span>
+                </button>
+                <button type="button" class="dash-pm-pill" onclick="selectDashPaymentMethod('Cash')" data-method="Cash">
+                    <span style="font-size: 1.2rem;">💵</span>
+                    <span style="font-size: 0.75rem; font-weight: 700;">Office Cash</span>
+                </button>
+            </div>
+
+            <!-- UPI Panel -->
+            <div id="dash-panel-UPI" class="dash-pm-panel" style="display: block; margin-bottom: 16px;">
+                <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; font-size: 0.85rem; display: flex; justify-content: space-between; align-items: center;">
+                    <div>
+                        <span style="font-size: 0.75rem; color: #64748B;">Society UPI VPA:</span>
+                        <div style="font-weight: 700; color: #0284C7; font-family: monospace;">greenmeadows@icici</div>
+                    </div>
+                    <span style="font-size: 0.75rem; background: #E0F2FE; color: #0369A1; padding: 3px 8px; border-radius: 6px; font-weight: 600;">GPay / PhonePe / Paytm</span>
+                </div>
+                <div>
+                    <label style="font-size: 0.8rem; font-weight: 600; display: block; margin-bottom: 4px;">UPI UTR / Reference No. <span style="color: #DC2626;">*</span></label>
+                    <input type="text" name="upi_ref" placeholder="12-digit UPI UTR e.g. 423456789012" class="form-control" style="font-size: 0.85rem; font-family: monospace;">
+                </div>
+            </div>
+
+            <!-- Card Panel -->
+            <div id="dash-panel-Card" class="dash-pm-panel" style="display: none; margin-bottom: 16px;">
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                    <div style="grid-column: span 2;">
+                        <label style="font-size: 0.8rem; font-weight: 600; display: block; margin-bottom: 4px;">Card Number <span style="color: #DC2626;">*</span></label>
+                        <input type="text" name="card_number" maxlength="19" placeholder="4532 •••• •••• ••••" class="form-control" style="font-size: 0.85rem; font-family: monospace;">
+                    </div>
+                    <div>
+                        <label style="font-size: 0.8rem; font-weight: 600; display: block; margin-bottom: 4px;">Expiry Date <span style="color: #DC2626;">*</span></label>
+                        <input type="text" name="card_expiry" maxlength="5" placeholder="MM/YY" class="form-control" style="font-size: 0.85rem; font-family: monospace;">
+                    </div>
+                    <div>
+                        <label style="font-size: 0.8rem; font-weight: 600; display: block; margin-bottom: 4px;">CVV <span style="color: #DC2626;">*</span></label>
+                        <input type="password" name="card_cvv" maxlength="4" placeholder="•••" class="form-control" style="font-size: 0.85rem; font-family: monospace;">
+                    </div>
+                </div>
+            </div>
+
+            <!-- NetBanking Panel -->
+            <div id="dash-panel-NetBanking" class="dash-pm-panel" style="display: none; margin-bottom: 16px;">
+                <div style="margin-bottom: 10px;">
+                    <label style="font-size: 0.8rem; font-weight: 600; display: block; margin-bottom: 4px;">Select Bank</label>
+                    <select name="bank_name" class="form-select" style="font-size: 0.85rem;">
+                        <option value="HDFC Bank">HDFC Bank</option>
+                        <option value="State Bank of India">State Bank of India (SBI)</option>
+                        <option value="ICICI Bank">ICICI Bank</option>
+                        <option value="Axis Bank">Axis Bank</option>
+                        <option value="Kotak Mahindra Bank">Kotak Mahindra Bank</option>
+                        <option value="Punjab National Bank">Punjab National Bank</option>
+                        <option value="Other Bank">Other Bank</option>
+                    </select>
+                </div>
+                <div>
+                    <label style="font-size: 0.8rem; font-weight: 600; display: block; margin-bottom: 4px;">Bank Reference / UTR No.</label>
+                    <input type="text" name="bank_ref" placeholder="e.g. NB48291038" class="form-control" style="font-size: 0.85rem; font-family: monospace;">
+                </div>
+            </div>
+
+            <!-- Bank Transfer Panel -->
+            <div id="dash-panel-BankTransfer" class="dash-pm-panel" style="display: none; margin-bottom: 16px;">
+                <div style="background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 8px; padding: 10px; margin-bottom: 10px; font-size: 0.8rem;">
+                    <strong>Beneficiary:</strong> Green Meadows Society &bull; <strong>A/C:</strong> 50200098765432 &bull; <strong>IFSC:</strong> HDFC0000240
+                </div>
+                <div>
+                    <label style="font-size: 0.8rem; font-weight: 600; display: block; margin-bottom: 4px;">NEFT / IMPS UTR Reference No. <span style="color: #DC2626;">*</span></label>
+                    <input type="text" name="neft_ref" placeholder="e.g. HDFCN26023849102" class="form-control" style="font-size: 0.85rem; font-family: monospace;">
+                </div>
+            </div>
+
+            <!-- Cheque Panel -->
+            <div id="dash-panel-Cheque" class="dash-pm-panel" style="display: none; margin-bottom: 16px;">
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                    <div>
+                        <label style="font-size: 0.8rem; font-weight: 600; display: block; margin-bottom: 4px;">Cheque Number <span style="color: #DC2626;">*</span></label>
+                        <input type="text" name="cheque_number" placeholder="e.g. 000124" class="form-control" style="font-size: 0.85rem; font-family: monospace;">
+                    </div>
+                    <div>
+                        <label style="font-size: 0.8rem; font-weight: 600; display: block; margin-bottom: 4px;">Bank Name <span style="color: #DC2626;">*</span></label>
+                        <input type="text" name="cheque_bank" placeholder="e.g. SBI Indiranagar" class="form-control" style="font-size: 0.85rem;">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Cash Panel -->
+            <div id="dash-panel-Cash" class="dash-pm-panel" style="display: none; margin-bottom: 16px;">
+                <div style="background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 8px; padding: 12px; font-size: 0.8rem; color: #475569;">
+                    📍 Pay directly at Accounts Desk (Clubhouse 1st Floor). Timings: 9:00 AM - 6:00 PM.
+                </div>
+            </div>
+
+            <div class="modal-footer" style="padding-top: 14px; border-top: 1px solid #F1F5F9; display: flex; justify-content: flex-end; gap: 10px;">
+                <button type="button" class="btn btn-secondary" onclick="closeModal('payment-modal')" style="padding: 8px 16px; font-size: 0.85rem; border-radius: 6px;">Cancel</button>
+                <button type="submit" class="btn btn-primary" id="btnDashPay" style="padding: 8px 20px; font-size: 0.9rem; font-weight: 700; border-radius: 6px; background: #059669; border-color: #059669;">
+                    Authorize Payment
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<style>
+.dash-pm-pill {
+    background: #F8FAFC;
+    border: 1px solid #E2E8F0;
+    border-radius: 8px;
+    padding: 8px;
+    text-align: center;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    transition: all 0.15s;
+}
+.dash-pm-pill:hover {
+    background: #F1F5F9;
+}
+.dash-pm-pill.active {
+    background: #ECFDF5;
+    border-color: #10B981;
+    color: #059669;
+}
+</style>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function selectDashPaymentMethod(method) {
+    document.getElementById('dash_payment_method').value = method;
+    document.querySelectorAll('.dash-pm-pill').forEach(function(pill) {
+        if (pill.getAttribute('data-method') === method) pill.classList.add('active');
+        else pill.classList.remove('active');
+    });
+    document.querySelectorAll('.dash-pm-panel').forEach(function(p) { p.style.display = 'none'; });
+    if (method === 'UPI') document.getElementById('dash-panel-UPI').style.display = 'block';
+    else if (method === 'Card') document.getElementById('dash-panel-Card').style.display = 'block';
+    else if (method === 'NetBanking') document.getElementById('dash-panel-NetBanking').style.display = 'block';
+    else if (method === 'Bank Transfer') document.getElementById('dash-panel-BankTransfer').style.display = 'block';
+    else if (method === 'Cheque') document.getElementById('dash-panel-Cheque').style.display = 'block';
+    else if (method === 'Cash') document.getElementById('dash-panel-Cash').style.display = 'block';
+}
+
+function openPaymentModal(billId, billTitle, billAmount) {
+    document.getElementById('modal-bill-title').innerText = billTitle;
+    document.getElementById('modal-bill-amount').innerText = '$' + parseFloat(billAmount).toFixed(2);
+    document.getElementById('payment-form').action = '/maintenance/pay/' + billId;
+    selectDashPaymentMethod('UPI');
+    var modal = document.getElementById('payment-modal');
+    if (modal) modal.style.display = 'block';
+}
+
+function closeModal(modalId) {
+    var modal = document.getElementById(modalId);
+    if (modal) modal.style.display = 'none';
+}
+
+window.onclick = function(event) {
+    var modal = document.getElementById('payment-modal');
+    if (event.target === modal) {
+        modal.style.display = 'none';
+    }
+}
+</script>
+{% endblock %}

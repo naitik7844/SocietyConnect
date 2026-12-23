@@ -1,0 +1,514 @@
+{% extends 'layouts/base.html' %}
+
+{% block title %}Resident Registration | SocietyConnect{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="auth-wrapper">
+    <div class="auth-card" style="max-width: 520px;">
+        <div class="auth-header">
+            <div class="auth-brand">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--primary-color)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
+                <span>SocietyConnect</span>
+            </div>
+            <h2 class="auth-title">Resident Registry</h2>
+            <p class="auth-subtitle">Register to link your account to your flat</p>
+        </div>
+        
+        <!-- Flash messages inside card -->
+        {% include 'layouts/flash_messages.html' %}
+
+        <form action="{{ url_for('auth.register') }}" method="POST">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="form-grid">
+                <div class="form-group">
+                    <label for="username" class="form-label">Username</label>
+                    <input type="text" id="username" name="username" class="form-control" placeholder="Choose username" required>
+                </div>
+                
+                <div class="form-group">
+                    <label for="email" class="form-label">Email Address</label>
+                    <input type="email" id="email" name="email" class="form-control" placeholder="name@domain.com" required>
+                </div>
+            </div>
+            
+            <div class="form-grid">
+                <div class="form-group">
+                    <label for="password" class="form-label">Password</label>
+                    <div class="password-container">
+                        <input type="password" id="password" name="password" class="form-control" placeholder="••••••••" required autocomplete="new-password">
+                        <button type="button" class="password-toggle" onclick="togglePasswordVisibility('password', this)">
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+                
+                <div class="form-group">
+                    <label for="phone" class="form-label">Phone Number</label>
+                    <div class="phone-input-container">
+                        <!-- Custom searchable country code picker -->
+                        <input type="hidden" name="country_code" id="country_code_input" value="+91">
+                        <div class="country-picker" id="countryPicker">
+                            <button type="button" class="country-picker-trigger" id="countryPickerTrigger" aria-haspopup="listbox" aria-expanded="false">
+                                <span class="cp-flag" id="cpSelectedFlag">🇮🇳</span>
+                                <span class="cp-code" id="cpSelectedCode">+91</span>
+                                <svg class="cp-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                            </button>
+                            <div class="country-picker-dropdown" id="countryPickerDropdown" role="listbox">
+                                <div class="cp-search-wrap">
+                                    <svg class="cp-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                                    <input type="text" class="cp-search-input" id="cpSearchInput" placeholder="Search country or dial code..." autocomplete="off">
+                                </div>
+                                <div class="cp-country-list" id="cpCountryList" role="listbox"></div>
+                            </div>
+                        </div>
+                        <input type="tel" id="phone" name="phone" class="form-control phone-number-input" placeholder="10-digit phone number" pattern="[0-9]{10}" title="Please enter a valid 10-digit phone number" maxlength="10" required>
+                    </div>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="resident_type" class="form-label">Resident Type</label>
+                <select id="resident_type" name="resident_type" class="form-control form-select" required>
+                    <option value="Tenant">Tenant</option>
+                    <option value="Owner">Owner</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="emergency_contact" class="form-label">Emergency Contact Name & Phone</label>
+                <input type="text" id="emergency_contact" name="emergency_contact" class="form-control" placeholder="e.g. Spouse: 9999999999" required>
+            </div>
+            
+            <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 1rem;">Submit Registration</button>
+        </form>
+        
+        <div class="auth-footer">
+            <span>Already registered?</span>
+            <a href="{{ url_for('auth.login') }}">Login Here</a>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function togglePasswordVisibility(inputId, btn) {
+    const input = document.getElementById(inputId);
+    if (input.type === 'password') {
+        input.type = 'text';
+        btn.innerHTML = `
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 113.67 3.68m-5.496-3.68L4 22m16-12a10.025 10.025 0 01-4.132 5.471m-.83-5.242a3 3 0 01-1.603-1.602L20 2" />
+            </svg>
+        `;
+    } else {
+        input.type = 'password';
+        btn.innerHTML = `
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+            </svg>
+        `;
+    }
+}
+
+/* ═══════════════════════════════════════════════════════
+   Country Picker – searchable dropdown with flags
+   ═══════════════════════════════════════════════════════ */
+(function() {
+    'use strict';
+
+    // ── Complete list of 195 countries ──────────────────
+    // Each entry: [ISO-2, Flag emoji, Country name, Dial code]
+    const COUNTRIES = [
+        ["AF","🇦🇫","Afghanistan","+93"],
+        ["AL","🇦🇱","Albania","+355"],
+        ["DZ","🇩🇿","Algeria","+213"],
+        ["AD","🇦🇩","Andorra","+376"],
+        ["AO","🇦🇴","Angola","+244"],
+        ["AG","🇦🇬","Antigua and Barbuda","+1-268"],
+        ["AR","🇦🇷","Argentina","+54"],
+        ["AM","🇦🇲","Armenia","+374"],
+        ["AU","🇦🇺","Australia","+61"],
+        ["AT","🇦🇹","Austria","+43"],
+        ["AZ","🇦🇿","Azerbaijan","+994"],
+        ["BS","🇧🇸","Bahamas","+1-242"],
+        ["BH","🇧🇭","Bahrain","+973"],
+        ["BD","🇧🇩","Bangladesh","+880"],
+        ["BB","🇧🇧","Barbados","+1-246"],
+        ["BY","🇧🇾","Belarus","+375"],
+        ["BE","🇧🇪","Belgium","+32"],
+        ["BZ","🇧🇿","Belize","+501"],
+        ["BJ","🇧🇯","Benin","+229"],
+        ["BT","🇧🇹","Bhutan","+975"],
+        ["BO","🇧🇴","Bolivia","+591"],
+        ["BA","🇧🇦","Bosnia and Herzegovina","+387"],
+        ["BW","🇧🇼","Botswana","+267"],
+        ["BR","🇧🇷","Brazil","+55"],
+        ["BN","🇧🇳","Brunei","+673"],
+        ["BG","🇧🇬","Bulgaria","+359"],
+        ["BF","🇧🇫","Burkina Faso","+226"],
+        ["BI","🇧🇮","Burundi","+257"],
+        ["CV","🇨🇻","Cabo Verde","+238"],
+        ["KH","🇰🇭","Cambodia","+855"],
+        ["CM","🇨🇲","Cameroon","+237"],
+        ["CA","🇨🇦","Canada","+1"],
+        ["CF","🇨🇫","Central African Republic","+236"],
+        ["TD","🇹🇩","Chad","+235"],
+        ["CL","🇨🇱","Chile","+56"],
+        ["CN","🇨🇳","China","+86"],
+        ["CO","🇨🇴","Colombia","+57"],
+        ["KM","🇰🇲","Comoros","+269"],
+        ["CG","🇨🇬","Congo","+242"],
+        ["CD","🇨🇩","Congo (DRC)","+243"],
+        ["CR","🇨🇷","Costa Rica","+506"],
+        ["CI","🇨🇮","Côte d'Ivoire","+225"],
+        ["HR","🇭🇷","Croatia","+385"],
+        ["CU","🇨🇺","Cuba","+53"],
+        ["CY","🇨🇾","Cyprus","+357"],
+        ["CZ","🇨🇿","Czech Republic","+420"],
+        ["DK","🇩🇰","Denmark","+45"],
+        ["DJ","🇩🇯","Djibouti","+253"],
+        ["DM","🇩🇲","Dominica","+1-767"],
+        ["DO","🇩🇴","Dominican Republic","+1-809"],
+        ["EC","🇪🇨","Ecuador","+593"],
+        ["EG","🇪🇬","Egypt","+20"],
+        ["SV","🇸🇻","El Salvador","+503"],
+        ["GQ","🇬🇶","Equatorial Guinea","+240"],
+        ["ER","🇪🇷","Eritrea","+291"],
+        ["EE","🇪🇪","Estonia","+372"],
+        ["SZ","🇸🇿","Eswatini","+268"],
+        ["ET","🇪🇹","Ethiopia","+251"],
+        ["FJ","🇫🇯","Fiji","+679"],
+        ["FI","🇫🇮","Finland","+358"],
+        ["FR","🇫🇷","France","+33"],
+        ["GA","🇬🇦","Gabon","+241"],
+        ["GM","🇬🇲","Gambia","+220"],
+        ["GE","🇬🇪","Georgia","+995"],
+        ["DE","🇩🇪","Germany","+49"],
+        ["GH","🇬🇭","Ghana","+233"],
+        ["GR","🇬🇷","Greece","+30"],
+        ["GD","🇬🇩","Grenada","+1-473"],
+        ["GT","🇬🇹","Guatemala","+502"],
+        ["GN","🇬🇳","Guinea","+224"],
+        ["GW","🇬🇼","Guinea-Bissau","+245"],
+        ["GY","🇬🇾","Guyana","+592"],
+        ["HT","🇭🇹","Haiti","+509"],
+        ["HN","🇭🇳","Honduras","+504"],
+        ["HU","🇭🇺","Hungary","+36"],
+        ["IS","🇮🇸","Iceland","+354"],
+        ["IN","🇮🇳","India","+91"],
+        ["ID","🇮🇩","Indonesia","+62"],
+        ["IR","🇮🇷","Iran","+98"],
+        ["IQ","🇮🇶","Iraq","+964"],
+        ["IE","🇮🇪","Ireland","+353"],
+        ["IL","🇮🇱","Israel","+972"],
+        ["IT","🇮🇹","Italy","+39"],
+        ["JM","🇯🇲","Jamaica","+1-876"],
+        ["JP","🇯🇵","Japan","+81"],
+        ["JO","🇯🇴","Jordan","+962"],
+        ["KZ","🇰🇿","Kazakhstan","+7"],
+        ["KE","🇰🇪","Kenya","+254"],
+        ["KI","🇰🇮","Kiribati","+686"],
+        ["KP","🇰🇵","North Korea","+850"],
+        ["KR","🇰🇷","South Korea","+82"],
+        ["KW","🇰🇼","Kuwait","+965"],
+        ["KG","🇰🇬","Kyrgyzstan","+996"],
+        ["LA","🇱🇦","Laos","+856"],
+        ["LV","🇱🇻","Latvia","+371"],
+        ["LB","🇱🇧","Lebanon","+961"],
+        ["LS","🇱🇸","Lesotho","+266"],
+        ["LR","🇱🇷","Liberia","+231"],
+        ["LY","🇱🇾","Libya","+218"],
+        ["LI","🇱🇮","Liechtenstein","+423"],
+        ["LT","🇱🇹","Lithuania","+370"],
+        ["LU","🇱🇺","Luxembourg","+352"],
+        ["MG","🇲🇬","Madagascar","+261"],
+        ["MW","🇲🇼","Malawi","+265"],
+        ["MY","🇲🇾","Malaysia","+60"],
+        ["MV","🇲🇻","Maldives","+960"],
+        ["ML","🇲🇱","Mali","+223"],
+        ["MT","🇲🇹","Malta","+356"],
+        ["MH","🇲🇭","Marshall Islands","+692"],
+        ["MR","🇲🇷","Mauritania","+222"],
+        ["MU","🇲🇺","Mauritius","+230"],
+        ["MX","🇲🇽","Mexico","+52"],
+        ["FM","🇫🇲","Micronesia","+691"],
+        ["MD","🇲🇩","Moldova","+373"],
+        ["MC","🇲🇨","Monaco","+377"],
+        ["MN","🇲🇳","Mongolia","+976"],
+        ["ME","🇲🇪","Montenegro","+382"],
+        ["MA","🇲🇦","Morocco","+212"],
+        ["MZ","🇲🇿","Mozambique","+258"],
+        ["MM","🇲🇲","Myanmar","+95"],
+        ["NA","🇳🇦","Namibia","+264"],
+        ["NR","🇳🇷","Nauru","+674"],
+        ["NP","🇳🇵","Nepal","+977"],
+        ["NL","🇳🇱","Netherlands","+31"],
+        ["NZ","🇳🇿","New Zealand","+64"],
+        ["NI","🇳🇮","Nicaragua","+505"],
+        ["NE","🇳🇪","Niger","+227"],
+        ["NG","🇳🇬","Nigeria","+234"],
+        ["MK","🇲🇰","North Macedonia","+389"],
+        ["NO","🇳🇴","Norway","+47"],
+        ["OM","🇴🇲","Oman","+968"],
+        ["PK","🇵🇰","Pakistan","+92"],
+        ["PW","🇵🇼","Palau","+680"],
+        ["PS","🇵🇸","Palestine","+970"],
+        ["PA","🇵🇦","Panama","+507"],
+        ["PG","🇵🇬","Papua New Guinea","+675"],
+        ["PY","🇵🇾","Paraguay","+595"],
+        ["PE","🇵🇪","Peru","+51"],
+        ["PH","🇵🇭","Philippines","+63"],
+        ["PL","🇵🇱","Poland","+48"],
+        ["PT","🇵🇹","Portugal","+351"],
+        ["QA","🇶🇦","Qatar","+974"],
+        ["RO","🇷🇴","Romania","+40"],
+        ["RU","🇷🇺","Russia","+7"],
+        ["RW","🇷🇼","Rwanda","+250"],
+        ["KN","🇰🇳","Saint Kitts and Nevis","+1-869"],
+        ["LC","🇱🇨","Saint Lucia","+1-758"],
+        ["VC","🇻🇨","Saint Vincent and the Grenadines","+1-784"],
+        ["WS","🇼🇸","Samoa","+685"],
+        ["SM","🇸🇲","San Marino","+378"],
+        ["ST","🇸🇹","São Tomé and Príncipe","+239"],
+        ["SA","🇸🇦","Saudi Arabia","+966"],
+        ["SN","🇸🇳","Senegal","+221"],
+        ["RS","🇷🇸","Serbia","+381"],
+        ["SC","🇸🇨","Seychelles","+248"],
+        ["SL","🇸🇱","Sierra Leone","+232"],
+        ["SG","🇸🇬","Singapore","+65"],
+        ["SK","🇸🇰","Slovakia","+421"],
+        ["SI","🇸🇮","Slovenia","+386"],
+        ["SB","🇸🇧","Solomon Islands","+677"],
+        ["SO","🇸🇴","Somalia","+252"],
+        ["ZA","🇿🇦","South Africa","+27"],
+        ["SS","🇸🇸","South Sudan","+211"],
+        ["ES","🇪🇸","Spain","+34"],
+        ["LK","🇱🇰","Sri Lanka","+94"],
+        ["SD","🇸🇩","Sudan","+249"],
+        ["SR","🇸🇷","Suriname","+597"],
+        ["SE","🇸🇪","Sweden","+46"],
+        ["CH","🇨🇭","Switzerland","+41"],
+        ["SY","🇸🇾","Syria","+963"],
+        ["TW","🇹🇼","Taiwan","+886"],
+        ["TJ","🇹🇯","Tajikistan","+992"],
+        ["TZ","🇹🇿","Tanzania","+255"],
+        ["TH","🇹🇭","Thailand","+66"],
+        ["TL","🇹🇱","Timor-Leste","+670"],
+        ["TG","🇹🇬","Togo","+228"],
+        ["TO","🇹🇴","Tonga","+676"],
+        ["TT","🇹🇹","Trinidad and Tobago","+1-868"],
+        ["TN","🇹🇳","Tunisia","+216"],
+        ["TR","🇹🇷","Turkey","+90"],
+        ["TM","🇹🇲","Turkmenistan","+993"],
+        ["TV","🇹🇻","Tuvalu","+688"],
+        ["UG","🇺🇬","Uganda","+256"],
+        ["UA","🇺🇦","Ukraine","+380"],
+        ["AE","🇦🇪","United Arab Emirates","+971"],
+        ["GB","🇬🇧","United Kingdom","+44"],
+        ["US","🇺🇸","United States","+1"],
+        ["UY","🇺🇾","Uruguay","+598"],
+        ["UZ","🇺🇿","Uzbekistan","+998"],
+        ["VU","🇻🇺","Vanuatu","+678"],
+        ["VA","🇻🇦","Vatican City","+379"],
+        ["VE","🇻🇪","Venezuela","+58"],
+        ["VN","🇻🇳","Vietnam","+84"],
+        ["YE","🇾🇪","Yemen","+967"],
+        ["ZM","🇿🇲","Zambia","+260"],
+        ["ZW","🇿🇼","Zimbabwe","+263"]
+    ];
+
+    const DEFAULT_ISO = "IN";
+
+    // DOM references
+    const hiddenInput  = document.getElementById('country_code_input');
+    const trigger      = document.getElementById('countryPickerTrigger');
+    const dropdown     = document.getElementById('countryPickerDropdown');
+    const searchInput  = document.getElementById('cpSearchInput');
+    const listEl       = document.getElementById('cpCountryList');
+    const flagEl       = document.getElementById('cpSelectedFlag');
+    const codeEl       = document.getElementById('cpSelectedCode');
+
+    let isOpen = false;
+    let highlightIdx = -1;
+    let filtered = [...COUNTRIES];
+    let selectedISO = DEFAULT_ISO;
+
+    // ── Render helpers ──────────────────────────────────
+    function escapeHTML(str) {
+        const d = document.createElement('div');
+        d.textContent = str;
+        return d.innerHTML;
+    }
+
+    function highlightMatch(text, query) {
+        if (!query) return escapeHTML(text);
+        const idx = text.toLowerCase().indexOf(query.toLowerCase());
+        if (idx === -1) return escapeHTML(text);
+        const before = text.slice(0, idx);
+        const match  = text.slice(idx, idx + query.length);
+        const after  = text.slice(idx + query.length);
+        return escapeHTML(before) + '<mark>' + escapeHTML(match) + '</mark>' + escapeHTML(after);
+    }
+
+    function renderList(query) {
+        const q = (query || '').trim().toLowerCase();
+        filtered = q
+            ? COUNTRIES.filter(c =>
+                c[0].toLowerCase().includes(q) ||
+                c[2].toLowerCase().includes(q) ||
+                c[3].includes(q)
+              )
+            : [...COUNTRIES];
+
+        if (filtered.length === 0) {
+            listEl.innerHTML =
+                '<div class="cp-no-results">' +
+                    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 15s1.5-2 4-2 4 2 4 2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>' +
+                    'No countries found' +
+                '</div>';
+            highlightIdx = -1;
+            return;
+        }
+
+        listEl.innerHTML = filtered.map((c, i) => {
+            const sel = c[0] === selectedISO ? ' cp-selected' : '';
+            return '<div class="cp-country-item' + sel + '" data-idx="' + i + '" role="option">' +
+                '<span class="cp-item-flag">' + c[1] + '</span>' +
+                '<span class="cp-item-name">' + highlightMatch(c[2], q) + '</span>' +
+                '<span class="cp-item-dial">' + highlightMatch(c[3], q) + '</span>' +
+            '</div>';
+        }).join('');
+
+        highlightIdx = -1;
+    }
+
+    function setHighlight(idx) {
+        const items = listEl.querySelectorAll('.cp-country-item');
+        items.forEach(el => el.classList.remove('cp-highlighted'));
+        if (idx >= 0 && idx < items.length) {
+            highlightIdx = idx;
+            items[idx].classList.add('cp-highlighted');
+            items[idx].scrollIntoView({ block: 'nearest' });
+        }
+    }
+
+    // ── Selection ───────────────────────────────────────
+    function selectCountry(iso, flag, name, dial) {
+        selectedISO = iso;
+        hiddenInput.value = dial;
+        flagEl.textContent = flag;
+        codeEl.textContent = dial;
+        closeDropdown();
+    }
+
+    // ── Open / Close ────────────────────────────────────
+    function openDropdown() {
+        if (isOpen) return;
+        isOpen = true;
+        dropdown.classList.add('visible');
+        trigger.classList.add('open');
+        trigger.setAttribute('aria-expanded', 'true');
+        searchInput.value = '';
+        renderList('');
+        // scroll selected into view
+        requestAnimationFrame(() => {
+            searchInput.focus();
+            const sel = listEl.querySelector('.cp-selected');
+            if (sel) sel.scrollIntoView({ block: 'center' });
+        });
+    }
+
+    function closeDropdown() {
+        if (!isOpen) return;
+        isOpen = false;
+        dropdown.classList.remove('visible');
+        trigger.classList.remove('open');
+        trigger.setAttribute('aria-expanded', 'false');
+        highlightIdx = -1;
+    }
+
+    // ── Event Listeners ─────────────────────────────────
+    trigger.addEventListener('click', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        isOpen ? closeDropdown() : openDropdown();
+    });
+
+    searchInput.addEventListener('input', function() {
+        renderList(this.value);
+    });
+
+    // Keyboard navigation
+    searchInput.addEventListener('keydown', function(e) {
+        const items = listEl.querySelectorAll('.cp-country-item');
+        const count = items.length;
+        if (count === 0 && e.key !== 'Escape') return;
+
+        switch (e.key) {
+            case 'ArrowDown':
+                e.preventDefault();
+                setHighlight(highlightIdx < count - 1 ? highlightIdx + 1 : 0);
+                break;
+            case 'ArrowUp':
+                e.preventDefault();
+                setHighlight(highlightIdx > 0 ? highlightIdx - 1 : count - 1);
+                break;
+            case 'Enter':
+                e.preventDefault();
+                if (highlightIdx >= 0 && highlightIdx < filtered.length) {
+                    const c = filtered[highlightIdx];
+                    selectCountry(c[0], c[1], c[2], c[3]);
+                }
+                break;
+            case 'Escape':
+                e.preventDefault();
+                closeDropdown();
+                trigger.focus();
+                break;
+        }
+    });
+
+    // Click on a country item (event delegation)
+    listEl.addEventListener('click', function(e) {
+        const item = e.target.closest('.cp-country-item');
+        if (!item) return;
+        const idx = parseInt(item.dataset.idx, 10);
+        if (idx >= 0 && idx < filtered.length) {
+            const c = filtered[idx];
+            selectCountry(c[0], c[1], c[2], c[3]);
+        }
+    });
+
+    // Close when clicking outside
+    document.addEventListener('click', function(e) {
+        if (isOpen && !document.getElementById('countryPicker').contains(e.target)) {
+            closeDropdown();
+        }
+    });
+
+    // Close on Tab away
+    document.getElementById('countryPicker').addEventListener('focusout', function(e) {
+        requestAnimationFrame(() => {
+            if (!document.getElementById('countryPicker').contains(document.activeElement)) {
+                closeDropdown();
+            }
+        });
+    });
+
+    // ── Initialize with default ─────────────────────────
+    const def = COUNTRIES.find(c => c[0] === DEFAULT_ISO);
+    if (def) {
+        selectCountry(def[0], def[1], def[2], def[3]);
+    }
+})();
+</script>
+{% endblock %}

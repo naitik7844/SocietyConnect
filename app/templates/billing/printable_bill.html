@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Invoice_{{ bill.bill_number }}</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+            color: #252A26;
+            background: #F8F9FA;
+            margin: 0;
+            padding: 2rem 1rem;
+        }
+        .invoice-box {
+            max-width: 800px;
+            margin: auto;
+            padding: 2.5rem;
+            background: #FFFFFF;
+            border: 1px solid #E5E7EB;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.05);
+            border-radius: 8px;
+        }
+        .header-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            border-bottom: 2px solid #2F4A3A;
+            padding-bottom: 1.5rem;
+            margin-bottom: 1.5rem;
+        }
+        .brand {
+            font-size: 1.75rem;
+            font-weight: 700;
+            color: #2F4A3A;
+            letter-spacing: -0.5px;
+        }
+        .invoice-title {
+            text-align: right;
+        }
+        .invoice-title h2 {
+            margin: 0;
+            color: #2F4A3A;
+            font-size: 1.5rem;
+        }
+        .details-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 2rem;
+            margin-bottom: 2rem;
+            font-size: 0.9rem;
+        }
+        .details-box h4 {
+            margin: 0 0 0.5rem 0;
+            color: #2F4A3A;
+            border-bottom: 1px solid #E5E7EB;
+            padding-bottom: 4px;
+        }
+        .details-box p {
+            margin: 3px 0;
+            color: #4B5563;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 2rem;
+        }
+        table th {
+            background: #F1F5F2;
+            color: #2F4A3A;
+            text-align: left;
+            padding: 10px 12px;
+            font-size: 0.85rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            border-bottom: 2px solid #CBD5E1;
+        }
+        table td {
+            padding: 12px;
+            border-bottom: 1px solid #E5E7EB;
+            font-size: 0.9rem;
+        }
+        .total-section {
+            display: flex;
+            justify-content: flex-end;
+            margin-bottom: 2rem;
+        }
+        .total-table {
+            width: 320px;
+        }
+        .total-table tr td {
+            padding: 6px 12px;
+        }
+        .total-table .grand-total {
+            border-top: 2px solid #2F4A3A;
+            font-size: 1.15rem;
+            font-weight: 700;
+            color: #2F4A3A;
+        }
+        .badge {
+            display: inline-block;
+            padding: 4px 10px;
+            border-radius: 4px;
+            font-size: 0.75rem;
+            font-weight: 600;
+        }
+        .badge-paid { background: #DCFCE7; color: #166534; }
+        .badge-unpaid { background: #FEF3C7; color: #92400E; }
+        .badge-overdue { background: #FEE2E2; color: #991B1B; }
+        .badge-cancelled { background: #E5E7EB; color: #4B5563; }
+        .no-print {
+            text-align: center;
+            margin-bottom: 1.5rem;
+        }
+        .print-btn {
+            background: #2F4A3A;
+            color: #FFFFFF;
+            border: none;
+            padding: 10px 24px;
+            font-size: 0.95rem;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 600;
+        }
+        .print-btn:hover { background: #243B2E; }
+        @media print {
+            body { background: #FFFFFF; padding: 0; }
+            .invoice-box { border: none; box-shadow: none; padding: 0; }
+            .no-print { display: none; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="no-print">
+    <button class="print-btn" onclick="window.print()">
+        Print / Save as PDF
+    </button>
+</div>
+
+<div class="invoice-box">
+    <div class="header-row">
+        <div>
+            <div class="brand">SocietyConnect</div>
+            <div style="color: #6B7280; font-size: 0.85rem; margin-top: 4px;">Housing Society Management Portal</div>
+            <div style="color: #6B7280; font-size: 0.85rem;">Official Billing & Assessment Invoice</div>
+        </div>
+        <div class="invoice-title">
+            <h2>INVOICE</h2>
+            <div style="font-size: 0.9rem; color: #4B5563; margin-top: 4px;">#{{ bill.bill_number }}</div>
+            <div style="margin-top: 6px;">
+                {% if bill.status == 'Paid' %}
+                    <span class="badge badge-paid">PAID IN FULL</span>
+                {% elif bill.status == 'Overdue' %}
+                    <span class="badge badge-overdue">OVERDUE</span>
+                {% elif bill.status == 'Cancelled' %}
+                    <span class="badge badge-cancelled">CANCELLED</span>
+                {% else %}
+                    <span class="badge badge-unpaid">{{ bill.status|upper }}</span>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <div class="details-grid">
+        <div class="details-box">
+            <h4>PROPERTY / DESTINATION</h4>
+            <p><strong>Tower:</strong> {{ bill.flat.building.name }}</p>
+            <p><strong>Flat Number:</strong> {{ bill.flat.flat_number }}</p>
+            <p><strong>Occupancy Status:</strong> {{ bill.flat.occupancy_status }}</p>
+            <p><strong>Assigned To:</strong> {{ bill.assigned_to }} ({{ bill.split_type }} split)</p>
+        </div>
+        <div class="details-box">
+            <h4>INVOICE DATES & PERIOD</h4>
+            <p><strong>Issue Date:</strong> {{ bill.issue_date.strftime('%d-%b-%Y') }}</p>
+            <p><strong>Due Date:</strong> {{ bill.due_date.strftime('%d-%b-%Y') }}</p>
+            {% if bill.billing_period %}
+                <p><strong>Billing Period:</strong> {{ bill.billing_period }}</p>
+            {% endif %}
+            {% if bill.late_fee_type != 'None' %}
+                <p><strong>Late Fee Policy:</strong> {{ bill.late_fee_type }} ({{ bill.late_fee_rate }})</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Charge Category</th>
+                <th>Description</th>
+                <th style="text-align: right;">Amount (₹)</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td>
+                    <strong>{{ bill.category.name }}</strong>
+                    <div style="font-size: 0.75rem; color: #6B7280;">{{ bill.category.category_type }}</div>
+                </td>
+                <td>
+                    <strong>{{ bill.title }}</strong>
+                    {% if bill.description %}
+                        <div style="font-size: 0.8rem; color: #6B7280;">{{ bill.description }}</div>
+                    {% endif %}
+                </td>
+                <td style="text-align: right; font-weight: 600;">₹{{ "{:,.2f}".format(bill.total_amount) }}</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <div style="margin-bottom: 1.5rem;">
+        <h4 style="color: #2F4A3A; margin: 0 0 8px 0; font-size: 0.9rem; border-bottom: 1px solid #E5E7EB; padding-bottom: 4px;">
+            RESPONSIBILITY ALLOCATIONS
+        </h4>
+        <table>
+            <thead>
+                <tr>
+                    <th>Recipient</th>
+                    <th>Role</th>
+                    <th>Allocated Amount</th>
+                    <th>Late Fee</th>
+                    <th>Amount Paid</th>
+                    <th style="text-align: right;">Balance Due</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for a in bill.allocations %}
+                <tr>
+                    <td>{{ a.user.username }}</td>
+                    <td>{{ a.recipient_role }}</td>
+                    <td>₹{{ "{:,.2f}".format(a.allocated_amount) }}</td>
+                    <td>₹{{ "{:,.2f}".format(a.total_late_fees) }}</td>
+                    <td>₹{{ "{:,.2f}".format(a.amount_paid) }}</td>
+                    <td style="text-align: right; font-weight: 600;">₹{{ "{:,.2f}".format(a.balance_due) }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <div class="total-section">
+        <table class="total-table">
+            <tr>
+                <td>Original Total:</td>
+                <td style="text-align: right;">₹{{ "{:,.2f}".format(bill.total_amount) }}</td>
+            </tr>
+            {% if bill.total_late_fees > 0 %}
+            <tr>
+                <td>Late Payment Charges:</td>
+                <td style="text-align: right; color: #9A542E;">+₹{{ "{:,.2f}".format(bill.total_late_fees) }}</td>
+            </tr>
+            {% endif %}
+            <tr>
+                <td>Total Verified Paid:</td>
+                <td style="text-align: right; color: #166534;">-₹{{ "{:,.2f}".format(bill.total_paid) }}</td>
+            </tr>
+            <tr class="grand-total">
+                <td>Net Balance Due:</td>
+                <td style="text-align: right;">₹{{ "{:,.2f}".format(bill.total_outstanding) }}</td>
+            </tr>
+        </table>
+    </div>
+
+    <div style="border-top: 1px solid #E5E7EB; padding-top: 1rem; color: #6B7280; font-size: 0.8rem; text-align: center;">
+        This is a computer-generated invoice from SocietyConnect Housing Society Management System.
+    </div>
+</div>
+
+</body>
+</html>
+

@@ -2,9 +2,9 @@ import unittest
 from datetime import datetime, timedelta
 from app import create_app
 from config import TestConfig
-from models import db, User, Role, Building, Flat, Resident, Staff, Complaint, ComplaintHistory
-from services.complaint_service import ComplaintService
-from services.staff_service import StaffService
+from app.models import db, User, Role, Building, Flat, Resident, Staff, Complaint, ComplaintHistory
+from app.services.complaint_service import ComplaintService
+from app.services.staff_service import StaffService
 
 class ComplaintWorkflowTestCase(unittest.TestCase):
     def setUp(self):
