@@ -256,6 +256,8 @@ python database/init_db.py
 
 ---
 
+> **Free hosting:** see [`docs/FREE_DEPLOYMENT.md`](docs/FREE_DEPLOYMENT.md) for deploying on Vercel Hobby + TiDB Cloud Starter + Supabase Storage.
+
 ## 🏃 Running the Project
 
 Run pre-flight verification:

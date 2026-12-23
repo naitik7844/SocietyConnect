@@ -1,12 +1,10 @@
 import logging
-import os
 import uuid
 import csv
 import io
 from datetime import datetime, date
 from decimal import Decimal, ROUND_HALF_UP
 from werkzeug.utils import secure_filename
-from flask import current_app
 
 from models.db import db
 from models.user import User
@@ -24,6 +22,7 @@ from models.billing import (
     BillingNotification
 )
 from services.razorpay_service import RazorpayService
+from utils.storage import StorageError, save_upload
 
 logger = logging.getLogger(__name__)
 
@@ -372,15 +371,9 @@ class BillingService:
             if attachment_file and getattr(attachment_file, 'filename', None):
                 filename = secure_filename(attachment_file.filename)
                 if filename:
-                    upload_folder = current_app.config.get('UPLOAD_FOLDER', 'app/static/uploads')
-                    billing_uploads = os.path.join(upload_folder, 'billing')
-                    os.makedirs(billing_uploads, exist_ok=True)
                     unique_fname = f"{uuid.uuid4().hex[:8]}_{filename}"
-                    save_path = os.path.join(billing_uploads, unique_fname)
-                    attachment_file.save(save_path)
-
-                    file_size = os.path.getsize(save_path) if os.path.exists(save_path) else 0
                     rel_path = f"billing/{unique_fname}"
+                    file_size = save_upload(attachment_file, rel_path)
 
                     attach_rec = BillAttachment(
                         bill_id=bill.id,
@@ -646,13 +639,12 @@ class BillingService:
         if attachment_file and getattr(attachment_file, 'filename', None):
             filename = secure_filename(attachment_file.filename)
             if filename:
-                upload_folder = current_app.config.get('UPLOAD_FOLDER', 'app/static/uploads')
-                proof_folder = os.path.join(upload_folder, 'payment_proofs')
-                os.makedirs(proof_folder, exist_ok=True)
                 unique_fname = f"{uuid.uuid4().hex[:8]}_{filename}"
-                save_path = os.path.join(proof_folder, unique_fname)
-                attachment_file.save(save_path)
                 rel_path = f"payment_proofs/{unique_fname}"
+                try:
+                    save_upload(attachment_file, rel_path)
+                except StorageError:
+                    return None, "Payment proof could not be uploaded due to a server error. Please try again."
 
         try:
             payment = BillPayment(

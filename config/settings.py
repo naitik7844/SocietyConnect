@@ -159,6 +159,11 @@ class Config:
 
     MAX_CONTENT_LENGTH = 16 * 1024 * 1024  # 16 MB limit
 
+    # Cloud upload storage (Supabase Storage). When unset, uploads use UPLOAD_FOLDER.
+    SUPABASE_URL = (os.environ.get('SUPABASE_URL') or '').strip()
+    SUPABASE_SERVICE_ROLE_KEY = (os.environ.get('SUPABASE_SERVICE_ROLE_KEY') or '').strip()
+    SUPABASE_STORAGE_BUCKET = (os.environ.get('SUPABASE_STORAGE_BUCKET') or 'societyconnect').strip() or 'societyconnect'
+
     # Razorpay Payment Gateway configuration
     RAZORPAY_KEY_ID = os.environ.get('RAZORPAY_KEY_ID', '')
     RAZORPAY_KEY_SECRET = os.environ.get('RAZORPAY_KEY_SECRET', '')
@@ -178,4 +183,7 @@ class TestConfig(Config):
     RAZORPAY_KEY_ID = 'rzp_test_society_connect_key'
     RAZORPAY_KEY_SECRET = 'rzp_test_secret_society_connect'
     RAZORPAY_WEBHOOK_SECRET = 'rzp_test_webhook_secret'
+    SUPABASE_URL = ''
+    SUPABASE_SERVICE_ROLE_KEY = ''
+    SUPABASE_STORAGE_BUCKET = 'societyconnect'
 

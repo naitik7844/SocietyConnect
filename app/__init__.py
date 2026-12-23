@@ -1,7 +1,7 @@
 import os
 import sys
 import tempfile
-from flask import Flask, render_template, send_from_directory, redirect, url_for, abort
+from flask import Flask, render_template, redirect, url_for, abort, Response
 from flask_login import LoginManager, current_user, login_required
 from flask_wtf.csrf import CSRFProtect
 
@@ -16,6 +16,7 @@ if current_dir not in sys.path:
 from config import Config
 from models.db import db
 from models.user import User
+from utils.storage import load_upload
 
 # Import Blueprints
 from routes.home import home_bp
@@ -152,17 +153,13 @@ def create_app(config_class=Config):
         if not _is_authorized():
             abort(403)
 
-        folder = app.config.get('UPLOAD_FOLDER')
-        if folder and os.path.exists(os.path.join(folder, rel_path)):
-            response = send_from_directory(folder, rel_path)
-        else:
-            static_uploads = os.path.join(app.root_path, 'static', 'uploads')
-            if os.path.exists(os.path.join(static_uploads, rel_path)):
-                response = send_from_directory(static_uploads, rel_path)
-            else:
-                return render_template('errors/404.html'), 404
+        stored = load_upload(rel_path)
+        if not stored:
+            return render_template('errors/404.html'), 404
+        data, content_type = stored
 
         # Prevent browsers from sniffing uploaded content into an executable type
+        response = Response(data, mimetype=content_type)
         response.headers['X-Content-Type-Options'] = 'nosniff'
         return response
 
