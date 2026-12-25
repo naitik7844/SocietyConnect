@@ -47,15 +47,45 @@
 
 /* Custom Select dropdowns */
 .form-select {
+    width: 100%;
+    padding: 0.75rem 2.5rem 0.75rem 1rem;
+    background-color: var(--input-bg);
+    border: 1px solid var(--input-border);
+    border-radius: var(--border-radius);
+    color: var(--input-text);
+    font-family: var(--font-sans);
+    font-size: 0.925rem;
+    line-height: 1.4;
+    transition: var(--transition);
     appearance: none;
+    -webkit-appearance: none;
+    -moz-appearance: none;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%23626862'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M19 9l-7 7-7-7'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
     background-position: right 1rem center;
     background-size: 1.1rem;
-    padding-right: 2.5rem;
+    cursor: pointer;
 }
 
-.form-control option {
+.form-select:hover:not(:disabled) {
+    border-color: var(--input-hover-border);
+}
+
+.form-select:focus {
+    outline: none;
+    background-color: var(--input-bg);
+    border-color: var(--input-focus-border);
+    box-shadow: var(--input-focus-ring);
+}
+
+.form-select:disabled {
+    background-color: var(--input-disabled-bg);
+    color: var(--input-disabled-text);
+    cursor: not-allowed;
+}
+
+.form-control option,
+.form-select option {
     background-color: #FFFFFF;
     color: var(--input-text);
     padding: 0.5rem;
