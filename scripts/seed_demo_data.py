@@ -492,7 +492,8 @@ def seed_demo_data():
                 )
             ).fetchone()
             if r1:
-                expected_dt = datetime.combine(date.today() + timedelta(days=1), datetime.min.time()).replace(hour=18, minute=0)
+                # Expected later today so the Security Desk "Expected today" panel is populated.
+                expected_dt = datetime.combine(date.today(), datetime.min.time()).replace(hour=18, minute=0)
                 conn.execute(
                     text(
                         "INSERT INTO visitors (name, phone, purpose, flat_id, status, vehicle_number, "
