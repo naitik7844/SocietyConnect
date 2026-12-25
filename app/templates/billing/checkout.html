@@ -638,6 +638,8 @@
                             </div>
                         </div>
 
+                        <div id="formAlert" class="pw-form-alert" role="alert"></div>
+
                         <div class="pw-form-actions">
                             <span class="pw-form-hint">
                                 Payments are verified by the society administration. Once approved, an official digital receipt is issued to your account.
@@ -696,6 +698,24 @@
         const box = $('wallAlert');
         box.className = 'pw-wall__alert';
         box.innerHTML = '';
+    }
+
+    function showFormAlert(message) {
+        const box = $('formAlert');
+        if (!box) {
+            return;
+        }
+        box.textContent = message;
+        box.classList.add('is-visible');
+    }
+
+    function hideFormAlert() {
+        const box = $('formAlert');
+        if (!box) {
+            return;
+        }
+        box.classList.remove('is-visible');
+        box.textContent = '';
     }
 
     function getChosenAmount() {
@@ -840,6 +860,7 @@
         }
         updateDisplayAmounts();
         hideWallAlert();
+        hideFormAlert();
         selectMethod(selectedMethodKey);
         const wall = $('paymentWall');
         wall.classList.add('is-open');
@@ -859,6 +880,7 @@
         wall.setAttribute('aria-hidden', 'true');
         document.body.classList.remove('pw-no-scroll');
         hideWallAlert();
+        hideFormAlert();
         setGatewayBusy(false);
     }
 
@@ -870,6 +892,7 @@
         selectedMethodKey = method.key;
         $('wallMethodInput').value = method.key;
         hideWallAlert();
+        hideFormAlert();
 
         document.querySelectorAll('#methodGrid .pw-method').forEach(function (btn) {
             const active = btn.dataset.method === method.key;
@@ -946,8 +969,9 @@
             const field = requiredFields[i];
             if (!field.value || !field.value.trim()) {
                 const label = field.dataset.fieldLabel || 'this field';
-                showWallAlert('Please enter ' + label + '.');
+                showFormAlert('Please enter ' + label + ' before submitting the payment.');
                 field.focus();
+                field.scrollIntoView({ block: 'center', behavior: 'smooth' });
                 return false;
             }
         }
@@ -1075,6 +1099,7 @@
         const manualForm = $('manualPaymentForm');
         manualForm.addEventListener('submit', function (event) {
             hideWallAlert();
+            hideFormAlert();
             if (!validateAmount(true)) {
                 event.preventDefault();
                 showWallAlert('Please close the Payment Wall and correct the payment amount.');

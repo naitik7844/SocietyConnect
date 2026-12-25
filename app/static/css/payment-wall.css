@@ -1169,6 +1169,23 @@
     border-top: 1px dashed var(--border-color);
 }
 
+.pw-form-alert {
+    display: none;
+    margin-top: 14px;
+    padding: 10px 13px;
+    border: 1px solid #fecaca;
+    border-radius: 10px;
+    background: #fef2f2;
+    color: #991b1b;
+    font-size: 0.82rem;
+    font-weight: 600;
+    line-height: 1.45;
+}
+
+.pw-form-alert.is-visible {
+    display: block;
+}
+
 /* Form actions & buttons ------------------------------------------------ */
 
 .pw-form-actions {
