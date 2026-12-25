@@ -1,17 +1,73 @@
 {% extends 'layouts/dashboard_base.html' %}
 
-{% block title %}Resident Desk | SocietyConnect{% endblock %}
+{% block title %}My Home | SocietyConnect{% endblock %}
 
 {% block content %}
-<div class="table-header-row">
+<div class="sc-page-head">
     <div>
-        <h1 class="table-title" style="font-size: 2rem;">Welcome to Flat {{ stats.flat_number }}</h1>
-        <p style="color: var(--text-secondary);">{{ stats.building_name }} • Occupancy: {{ stats.occupancy_status }}</p>
+        <h1>Welcome{% if resident and resident.user %}, {{ resident.user.username }}{% endif %} &middot; Flat {{ stats.flat_number }}</h1>
+        <p>{{ stats.building_name }} &bull; Occupancy: {{ stats.occupancy_status }}</p>
+    </div>
+    <div class="sc-actions">
+        {% if total_due > 0 %}
+        <a href="{{ url_for('billing.pay_all') }}" class="btn btn-primary btn-sm">Pay All Dues &middot; {{ total_due|inr }}</a>
+        {% endif %}
+        <a href="{{ url_for('complaint.add_complaint') }}" class="btn btn-secondary btn-sm">File a Complaint</a>
+        <a href="{{ url_for('visitor.my_gate_passes') }}" class="btn btn-outline btn-sm">Pre-Approve a Visitor</a>
     </div>
 </div>
 
-<div class="card-grid">
-    <a href="{{ url_for('maintenance.list_bills', status='Unpaid') }}" class="card" id="card-unpaid-bills" title="View maintenance invoices">
+{% if total_due > 0 %}
+<div class="sc-banner {% if stats.next_due_date and stats.next_due_date < now_date %}sc-banner--danger{% else %}sc-banner--warn{% endif %}">
+    <div>
+        <strong style="color: var(--text-primary);">
+            You have {{ stats.unpaid_bills_count }} unpaid bill{{ '' if stats.unpaid_bills_count == 1 else 's' }} totalling {{ total_due|inr }}
+        </strong>
+        <span class="sc-muted" style="display: block; font-size: 0.84rem;">
+            {% if stats.next_due_date %}
+                {% if stats.next_due_date < now_date %}
+                    Earliest due date {{ stats.next_due_date|date_in('%d %b %Y') }} has passed — please clear the dues to avoid further late fees.
+                {% else %}
+                    Next due date: {{ stats.next_due_date|date_in('%d %b %Y') }}. Pay online via UPI, card, net banking or record an offline transfer.
+                {% endif %}
+            {% else %}
+                Open your bills to pay online or record an offline transfer.
+            {% endif %}
+        </span>
+    </div>
+    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+        <a href="{{ url_for('billing.pay_all') }}" class="btn btn-primary btn-sm">Pay All</a>
+        <a href="{{ url_for('billing.my_bills') }}" class="btn btn-outline btn-sm">View Bills</a>
+    </div>
+</div>
+{% endif %}
+
+<!-- Quick action tiles -->
+<div class="sc-quick-tiles">
+    <a href="{{ url_for('billing.my_bills') }}" class="sc-quick-tile">
+        <span class="sc-quick-tile__icon">₹</span>
+        <strong>Bills &amp; Payments</strong>
+        <span>{{ stats.unpaid_bills_count }} unpaid &middot; {{ kpis.total_paid|inr }} paid</span>
+    </a>
+    <a href="{{ url_for('complaint.list_complaints') }}" class="sc-quick-tile">
+        <span class="sc-quick-tile__icon">!</span>
+        <strong>Complaints</strong>
+        <span>{{ stats.pending_complaints_count }} open ticket{{ '' if stats.pending_complaints_count == 1 else 's' }}</span>
+    </a>
+    <a href="{{ url_for('visitor.my_gate_passes') }}" class="sc-quick-tile">
+        <span class="sc-quick-tile__icon">&#8594;</span>
+        <strong>Gate Passes</strong>
+        <span>{{ stats.expected_visitors }} expected visit{{ '' if stats.expected_visitors == 1 else 's' }}</span>
+    </a>
+    <a href="{{ url_for('notice.list_notices') }}" class="sc-quick-tile">
+        <span class="sc-quick-tile__icon">i</span>
+        <strong>Announcements</strong>
+        <span>{{ notices|length }} active notice{{ '' if notices|length == 1 else 's' }}</span>
+    </a>
+</div>
+
+<div class="card-grid" style="margin-bottom: 2rem;">
+    <a href="{{ url_for('billing.my_bills') }}" class="card" id="card-unpaid-bills" title="View bills">
         <div class="card-header">
             <span class="card-desc">Unpaid Bills</span>
             <div class="card-icon stat-payments">
@@ -19,12 +75,12 @@
             </div>
         </div>
         <div class="card-value">{{ stats.unpaid_bills_count }}</div>
-        <span class="card-desc">Maintenance invoices due</span>
+        <span class="card-desc">Outstanding: {{ total_due|inr }}</span>
     </a>
-    
-    <a href="{{ url_for('complaint.list_complaints', status='Pending') }}" class="card" id="card-resident-complaints" title="Track complaints">
+
+    <a href="{{ url_for('complaint.list_complaints') }}" class="card" id="card-resident-complaints" title="Track complaints">
         <div class="card-header">
-            <span class="card-desc">Pending Complaints</span>
+            <span class="card-desc">Open Complaints</span>
             <div class="card-icon stat-complaints">
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
             </div>
@@ -32,57 +88,73 @@
         <div class="card-value">{{ stats.pending_complaints_count }}</div>
         <span class="card-desc">Active tickets tracked</span>
     </a>
+
+    <div class="card">
+        <div class="card-header">
+            <span class="card-desc">Total Paid</span>
+            <div class="card-icon stat-residents">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"></polyline></svg>
+            </div>
+        </div>
+        <div class="card-value" style="color: var(--success, #3F7A4A);">{{ kpis.total_paid|inr }}</div>
+        <span class="card-desc">Verified payments</span>
+    </div>
 </div>
 
-<div style="display: grid; grid-template-columns: 2fr 1fr; gap: 1.5rem; margin-top: 2rem;">
-    <div style="display: flex; flex-direction: column; gap: 1.5rem;">
-        <!-- Maintenance Invoices -->
+<div style="display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 1.5rem; align-items: start;" class="sc-dash-grid">
+    <div style="display: flex; flex-direction: column; gap: 1.5rem; min-width: 0;">
+        <!-- Bills -->
         <div class="table-container">
-            <h3 class="table-title" style="margin-bottom: 1.5rem;">Maintenance Invoices</h3>
+            <div class="table-header-row">
+                <h3 class="table-title">My Recent Bills</h3>
+                <a href="{{ url_for('billing.my_bills') }}" class="btn btn-secondary btn-sm">All Bills</a>
+            </div>
             <table class="custom-table">
                 <thead>
                     <tr>
-                        <th>Bill Details</th>
-                        <th>Amount</th>
+                        <th>Bill</th>
+                        <th>Balance Due</th>
                         <th>Due Date</th>
                         <th>Status</th>
                         <th>Action</th>
                     </tr>
                 </thead>
                 <tbody>
-                    {% for bill in bills %}
-                        <tr>
-                            <td>
-                                <strong style="color: var(--text-primary);">{{ bill.title }}</strong>
-                                <span style="display: block; font-size: 0.75rem; color: var(--text-muted);">Billed on: {{ bill.bill_date.strftime('%Y-%m-%d') if bill.bill_date else '' }}</span>
-                            </td>
-                            <td style="font-weight: 600; color: var(--text-primary);">${{ bill.amount }}</td>
-                            <td>{{ bill.due_date.strftime('%Y-%m-%d') if bill.due_date else '' }}</td>
-                            <td>
-                                {% if bill.status == 'Unpaid' %}
-                                    <span class="badge badge-danger">Unpaid</span>
-                                {% else %}
-                                    <span class="badge badge-success">Paid</span>
-                                {% endif %}
-                            </td>
-                            <td>
-                                {% if bill.status == 'Unpaid' %}
-                                    <button class="btn btn-primary btn-sm" onclick="openPaymentModal({{ bill.id }}, '{{ bill.title }}', {{ bill.amount }})">Pay Now</button>
-                                {% else %}
-                                    <span style="color: var(--text-muted); font-size: 0.85rem;">Completed</span>
-                                {% endif %}
-                            </td>
-                        </tr>
+                    {% for a in allocations %}
+                    <tr>
+                        <td>
+                            <a href="{{ url_for('billing.allocation_detail', allocation_id=a.id) }}" style="color: var(--text-primary); font-weight: 600; text-decoration: none;">{{ a.bill.title }}</a>
+                            <span style="display: block; font-size: 0.75rem; color: var(--text-muted);">#{{ a.bill.bill_number }} &bull; {{ a.bill.billing_period or 'General' }} &bull; {{ a.recipient_role }} share</span>
+                        </td>
+                        <td style="font-weight: 700; color: {% if a.balance_due > 0 %}var(--danger, #B5473A){% else %}var(--success, #3F7A4A){% endif %};">
+                            {{ a.balance_due|inr }}
+                            {% if a.total_late_fees > 0 %}<span style="display: block; font-size: 0.72rem; color: #9A542E; font-weight: 500;">incl. {{ a.total_late_fees|inr }} late fee</span>{% endif %}
+                        </td>
+                        <td style="font-size: 0.85rem; {% if a.is_overdue %}color: var(--danger, #B5473A); font-weight: 600;{% endif %}">{{ a.bill.due_date|date_in('%d %b %Y') }}</td>
+                        <td>
+                            <span class="sc-pill {% if a.status == 'Paid' %}sc-pill--done{% elif a.status == 'Partially Paid' %}sc-pill--pending{% elif a.status == 'Cancelled' %}sc-pill--muted{% else %}sc-pill--danger{% endif %}">{{ a.status }}</span>
+                            {% if a.payments|selectattr('status', 'equalto', 'Pending Verification')|list %}
+                            <span class="sc-pill sc-pill--pending" style="display: inline-flex; margin-top: 4px;">Verification pending</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if a.balance_due > 0 and a.bill.status != 'Cancelled' %}
+                            <a href="{{ url_for('billing.checkout', allocation_id=a.id) }}" class="btn btn-primary btn-sm" style="padding: 4px 10px; font-size: 0.78rem; text-decoration: none;">Pay Now</a>
+                            {% else %}
+                            <a href="{{ url_for('billing.allocation_detail', allocation_id=a.id) }}" class="btn btn-secondary btn-sm" style="padding: 4px 10px; font-size: 0.78rem; text-decoration: none;">Details</a>
+                            {% endif %}
+                        </td>
+                    </tr>
                     {% else %}
-                        <tr>
-                            <td colspan="5" style="text-align: center; color: var(--text-muted);">No invoices logged.</td>
-                        </tr>
+                    <tr>
+                        <td colspan="5" style="text-align: center; color: var(--text-muted); padding: 1.5rem 0;">No bills assigned yet.</td>
+                    </tr>
                     {% endfor %}
                 </tbody>
             </table>
         </div>
 
-        <!-- Complaints History -->
+        <!-- Complaints -->
         <div class="table-container">
             <div class="table-header-row">
                 <h3 class="table-title">My Filed Complaints</h3>
@@ -101,275 +173,85 @@
                 </thead>
                 <tbody>
                     {% for complaint in complaints %}
-                        <tr>
-                            <td>
-                                <a href="{{ url_for('complaint.view_complaint', complaint_id=complaint.id) }}" style="color: var(--text-primary); text-decoration: none; font-weight: 600;">
-                                    {{ complaint.title }}
-                                </a>
-                                <span style="display: block; font-size: 0.825rem; color: var(--text-muted);">{{ complaint.description[:60] }}{% if complaint.description|length > 60 %}...{% endif %}</span>
-                            </td>
-                            <td>{{ complaint.category }}</td>
-                            <td>
-                                {% if complaint.assigned_staff %}
-                                    <strong style="color: var(--text-primary); font-size: 0.85rem;">{{ complaint.assigned_staff.name }}</strong>
-                                    <span style="display: block; font-size: 0.75rem; color: var(--text-muted);">{{ complaint.assigned_staff.designation }}</span>
-                                {% else %}
-                                    <span style="color: var(--text-muted); font-size: 0.8rem; font-style: italic;">Awaiting assignment</span>
-                                {% endif %}
-                            </td>
-                            <td>
-                                {% if complaint.status == 'Pending' %}
-                                    <span class="badge badge-danger">Pending</span>
-                                {% elif complaint.status == 'Assigned' %}
-                                    <span class="badge badge-info" style="background: #E0F2FE; color: #0369A1; border: 1px solid #BAE6FD;">Assigned</span>
-                                {% elif complaint.status == 'In Progress' %}
-                                    <span class="badge badge-warning">In Progress</span>
-                                {% else %}
-                                    <span class="badge badge-success">Resolved</span>
-                                {% endif %}
-                            </td>
-                            <td style="font-size: 0.85rem;">{{ complaint.created_at.strftime('%Y-%m-%d') }}</td>
-                            <td>
-                                <a href="{{ url_for('complaint.view_complaint', complaint_id=complaint.id) }}" class="btn btn-secondary btn-sm" style="font-size: 0.775rem; padding: 0.2rem 0.5rem; text-decoration: none;">
-                                    View Details
-                                </a>
-                            </td>
-                        </tr>
+                    <tr>
+                        <td>
+                            <a href="{{ url_for('complaint.view_complaint', complaint_id=complaint.id) }}" style="color: var(--text-primary); text-decoration: none; font-weight: 600;">{{ complaint.title }}</a>
+                            <span style="display: block; font-size: 0.8rem; color: var(--text-muted);">{{ complaint.description[:60] }}{% if complaint.description|length > 60 %}...{% endif %}</span>
+                        </td>
+                        <td>{{ complaint.category }}</td>
+                        <td>
+                            {% if complaint.assigned_staff %}
+                                <strong style="color: var(--text-primary); font-size: 0.85rem;">{{ complaint.assigned_staff.name }}</strong>
+                                <span style="display: block; font-size: 0.75rem; color: var(--text-muted);">{{ complaint.assigned_staff.designation }}</span>
+                            {% else %}
+                                <span style="color: var(--text-muted); font-size: 0.8rem; font-style: italic;">Awaiting assignment</span>
+                            {% endif %}
+                        </td>
+                        <td><span class="sc-pill {% if complaint.status == 'Resolved' %}sc-pill--done{% elif complaint.status in ('In Progress', 'Reopened') %}sc-pill--pending{% elif complaint.status == 'Assigned' %}sc-pill--info{% else %}sc-pill--danger{% endif %}">{{ complaint.status }}</span></td>
+                        <td style="font-size: 0.85rem;">{{ complaint.created_at|date_in('%d %b %Y') }}</td>
+                        <td>
+                            <a href="{{ url_for('complaint.view_complaint', complaint_id=complaint.id) }}" class="btn btn-secondary btn-sm" style="font-size: 0.775rem; padding: 0.2rem 0.5rem; text-decoration: none;">View</a>
+                        </td>
+                    </tr>
                     {% else %}
-                        <tr>
-                            <td colspan="6" style="text-align: center; color: var(--text-muted); padding: 1.5rem 0;">No complaints raised yet.</td>
-                        </tr>
+                    <tr>
+                        <td colspan="6" style="text-align: center; color: var(--text-muted); padding: 1.5rem 0;">No complaints raised yet.</td>
+                    </tr>
                     {% endfor %}
                 </tbody>
             </table>
         </div>
     </div>
 
-    <!-- Announcement Board -->
-    <div class="table-container">
-        <h3 class="table-title" style="margin-bottom: 1.5rem;">Notice Board</h3>
-        <div style="display: flex; flex-direction: column; gap: 1rem;">
-            {% for notice in notices %}
-                <div style="background: var(--very-light-sage); padding: 1rem; border-radius: 8px; border: 1px solid var(--light-sage);">
-                    <h4 style="margin-bottom: 0.25rem; color: var(--text-primary);">{{ notice.title }}</h4>
-                    <p style="font-size: 0.85rem; color: var(--text-secondary); line-height: 1.4;">
-                        {{ notice.content }}
-                    </p>
-                    <span style="font-size: 0.75rem; color: var(--primary-color); font-weight: 600; display: block; margin-top: 0.5rem;">
-                        Posted: {{ notice.created_at.strftime('%Y-%m-%d') }}
-                    </span>
+    <div style="display: flex; flex-direction: column; gap: 1.5rem; min-width: 0;">
+        <!-- Upcoming visitors -->
+        <div class="sc-card">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.85rem;">
+                <h3 style="margin: 0; font-size: 1rem; color: var(--text-primary);">Expected Visitors</h3>
+                <a href="{{ url_for('visitor.my_gate_passes') }}" class="btn btn-outline btn-sm" style="padding: 3px 9px; font-size: 0.76rem;">Manage</a>
+            </div>
+            {% for v in gate_passes %}
+            <div style="padding: 0.6rem 0; border-bottom: 1px solid var(--border-color, #E3E2DC);">
+                <div style="display: flex; justify-content: space-between; gap: 0.5rem; align-items: center;">
+                    <strong style="font-size: 0.88rem; color: var(--text-primary);">{{ v.name }}</strong>
+                    <span style="font-family: monospace; font-size: 0.78rem; font-weight: 700; color: var(--primary-color, #2F4A3A);">{{ v.gate_pass_code }}</span>
                 </div>
+                <span class="sc-muted" style="font-size: 0.78rem; display: block;">{{ v.purpose }} &bull; {{ v.expected_at|date_in('%d %b, %I:%M %p') if v.expected_at else 'Today' }}</span>
+            </div>
             {% else %}
-                <p style="color: var(--text-muted); text-align: center; font-size: 0.9rem;">No active notices.</p>
+            <p class="sc-muted" style="margin: 0 0 0.75rem; font-size: 0.85rem;">No visitors expected right now. Pre-approve guests so security can let them in with one tap.</p>
             {% endfor %}
-        </div>
-    </div>
-</div>
-
-<!-- Modal -->
-<div class="modal" id="payment-modal" style="display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background: rgba(15, 23, 42, 0.6); backdrop-filter: blur(4px); overflow-y: auto; padding: 20px 10px;">
-    <div style="background: #FFFFFF; max-width: 600px; margin: 30px auto; padding: 24px; border-radius: 16px; box-shadow: 0 20px 40px rgba(0,0,0,0.2); border: 1px solid #E2E8F0;">
-        <div style="display: flex; justify-content: space-between; align-items: flex-start; padding-bottom: 14px; border-bottom: 1px solid #F1F5F9;">
-            <div>
-                <h3 style="margin: 0; color: #0F172A; font-size: 1.25rem; font-weight: 800;">Pay Maintenance Bill</h3>
-                <span id="modal-bill-title" style="font-size: 0.85rem; color: #64748B; margin-top: 4px; display: block;">Maintenance Invoice</span>
-            </div>
-            <button type="button" class="modal-close" onclick="closeModal('payment-modal')" style="background: #F1F5F9; border: none; font-size: 1.25rem; width: 32px; height: 32px; border-radius: 50%; cursor: pointer; color: #64748B; display: flex; align-items: center; justify-content: center;">&times;</button>
+            <a href="{{ url_for('visitor.my_gate_passes') }}" class="btn btn-primary btn-sm" style="margin-top: 0.85rem; text-decoration: none;">+ Pre-Approve Visitor</a>
         </div>
 
-        <div style="background: #F8FAFC; padding: 12px 16px; border-radius: 10px; margin: 16px 0; display: flex; justify-content: space-between; align-items: center; border: 1px solid #E2E8F0;">
-            <span style="font-size: 0.8rem; font-weight: 600; color: #64748B;">Amount Payable:</span>
-            <strong id="modal-bill-amount" style="font-size: 1.3rem; color: #059669; font-family: 'JetBrains Mono', monospace;">$0.00</strong>
+        <!-- Notice Board -->
+        <div class="sc-card">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.85rem;">
+                <h3 style="margin: 0; font-size: 1rem; color: var(--text-primary);">Notice Board</h3>
+                <a href="{{ url_for('notice.list_notices') }}" class="btn btn-outline btn-sm" style="padding: 3px 9px; font-size: 0.76rem;">View All</a>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 0.75rem;">
+                {% for notice in notices %}
+                <a href="{{ url_for('notice.read_notice', notice_id=notice.id) }}" style="background: var(--very-light-sage); padding: 0.85rem 0.95rem; border-radius: 8px; border: 1px solid var(--light-sage); display: block; text-decoration: none;">
+                    <div style="display: flex; justify-content: space-between; gap: 0.5rem; align-items: center; margin-bottom: 0.2rem;">
+                        <h4 style="margin: 0; color: var(--text-primary); font-size: 0.92rem;">{{ notice.title }}</h4>
+                        {% if notice.is_pinned %}<span class="sc-pill sc-pill--info">Pinned</span>{% endif %}
+                        {% if notice.id not in read_notice_ids %}<span class="sc-pill sc-pill--pending">New</span>{% endif %}
+                    </div>
+                    <p style="font-size: 0.84rem; color: var(--text-secondary); line-height: 1.45; margin: 0;">{{ notice.content[:140] }}{% if notice.content|length > 140 %}...{% endif %}</p>
+                    <span style="font-size: 0.74rem; color: var(--primary-color); font-weight: 600; display: block; margin-top: 0.45rem;">Posted: {{ notice.created_at|date_in('%d %b %Y') }}</span>
+                </a>
+                {% else %}
+                <p style="color: var(--text-muted); text-align: center; font-size: 0.9rem; margin: 0;">No active notices.</p>
+                {% endfor %}
+            </div>
         </div>
-
-        <form id="payment-form" action="" method="POST">
-<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <input type="hidden" name="payment_method" id="dash_payment_method" value="UPI">
-
-            <label style="font-size: 0.75rem; font-weight: 700; color: #64748B; text-transform: uppercase; letter-spacing: 0.05em; display: block; margin-bottom: 8px;">Select Payment Mode</label>
-            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 16px;">
-                <button type="button" class="dash-pm-pill active" onclick="selectDashPaymentMethod('UPI')" data-method="UPI">
-                    <span style="font-size: 1.2rem;">⚡</span>
-                    <span style="font-size: 0.75rem; font-weight: 700;">UPI / QR</span>
-                </button>
-                <button type="button" class="dash-pm-pill" onclick="selectDashPaymentMethod('Card')" data-method="Card">
-                    <span style="font-size: 1.2rem;">💳</span>
-                    <span style="font-size: 0.75rem; font-weight: 700;">Cards</span>
-                </button>
-                <button type="button" class="dash-pm-pill" onclick="selectDashPaymentMethod('NetBanking')" data-method="NetBanking">
-                    <span style="font-size: 1.2rem;">🏛️</span>
-                    <span style="font-size: 0.75rem; font-weight: 700;">Net Banking</span>
-                </button>
-                <button type="button" class="dash-pm-pill" onclick="selectDashPaymentMethod('Bank Transfer')" data-method="Bank Transfer">
-                    <span style="font-size: 1.2rem;">🏦</span>
-                    <span style="font-size: 0.75rem; font-weight: 700;">NEFT / IMPS</span>
-                </button>
-                <button type="button" class="dash-pm-pill" onclick="selectDashPaymentMethod('Cheque')" data-method="Cheque">
-                    <span style="font-size: 1.2rem;">📝</span>
-                    <span style="font-size: 0.75rem; font-weight: 700;">Cheque</span>
-                </button>
-                <button type="button" class="dash-pm-pill" onclick="selectDashPaymentMethod('Cash')" data-method="Cash">
-                    <span style="font-size: 1.2rem;">💵</span>
-                    <span style="font-size: 0.75rem; font-weight: 700;">Office Cash</span>
-                </button>
-            </div>
-
-            <!-- UPI Panel -->
-            <div id="dash-panel-UPI" class="dash-pm-panel" style="display: block; margin-bottom: 16px;">
-                <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; font-size: 0.85rem; display: flex; justify-content: space-between; align-items: center;">
-                    <div>
-                        <span style="font-size: 0.75rem; color: #64748B;">Society UPI VPA:</span>
-                        <div style="font-weight: 700; color: #0284C7; font-family: monospace;">greenmeadows@icici</div>
-                    </div>
-                    <span style="font-size: 0.75rem; background: #E0F2FE; color: #0369A1; padding: 3px 8px; border-radius: 6px; font-weight: 600;">GPay / PhonePe / Paytm</span>
-                </div>
-                <div>
-                    <label style="font-size: 0.8rem; font-weight: 600; display: block; margin-bottom: 4px;">UPI UTR / Reference No. <span style="color: #DC2626;">*</span></label>
-                    <input type="text" name="upi_ref" placeholder="12-digit UPI UTR e.g. 423456789012" class="form-control" style="font-size: 0.85rem; font-family: monospace;">
-                </div>
-            </div>
-
-            <!-- Card Panel -->
-            <div id="dash-panel-Card" class="dash-pm-panel" style="display: none; margin-bottom: 16px;">
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
-                    <div style="grid-column: span 2;">
-                        <label style="font-size: 0.8rem; font-weight: 600; display: block; margin-bottom: 4px;">Card Number <span style="color: #DC2626;">*</span></label>
-                        <input type="text" name="card_number" maxlength="19" placeholder="4532 •••• •••• ••••" class="form-control" style="font-size: 0.85rem; font-family: monospace;">
-                    </div>
-                    <div>
-                        <label style="font-size: 0.8rem; font-weight: 600; display: block; margin-bottom: 4px;">Expiry Date <span style="color: #DC2626;">*</span></label>
-                        <input type="text" name="card_expiry" maxlength="5" placeholder="MM/YY" class="form-control" style="font-size: 0.85rem; font-family: monospace;">
-                    </div>
-                    <div>
-                        <label style="font-size: 0.8rem; font-weight: 600; display: block; margin-bottom: 4px;">CVV <span style="color: #DC2626;">*</span></label>
-                        <input type="password" name="card_cvv" maxlength="4" placeholder="•••" class="form-control" style="font-size: 0.85rem; font-family: monospace;">
-                    </div>
-                </div>
-            </div>
-
-            <!-- NetBanking Panel -->
-            <div id="dash-panel-NetBanking" class="dash-pm-panel" style="display: none; margin-bottom: 16px;">
-                <div style="margin-bottom: 10px;">
-                    <label style="font-size: 0.8rem; font-weight: 600; display: block; margin-bottom: 4px;">Select Bank</label>
-                    <select name="bank_name" class="form-select" style="font-size: 0.85rem;">
-                        <option value="HDFC Bank">HDFC Bank</option>
-                        <option value="State Bank of India">State Bank of India (SBI)</option>
-                        <option value="ICICI Bank">ICICI Bank</option>
-                        <option value="Axis Bank">Axis Bank</option>
-                        <option value="Kotak Mahindra Bank">Kotak Mahindra Bank</option>
-                        <option value="Punjab National Bank">Punjab National Bank</option>
-                        <option value="Other Bank">Other Bank</option>
-                    </select>
-                </div>
-                <div>
-                    <label style="font-size: 0.8rem; font-weight: 600; display: block; margin-bottom: 4px;">Bank Reference / UTR No.</label>
-                    <input type="text" name="bank_ref" placeholder="e.g. NB48291038" class="form-control" style="font-size: 0.85rem; font-family: monospace;">
-                </div>
-            </div>
-
-            <!-- Bank Transfer Panel -->
-            <div id="dash-panel-BankTransfer" class="dash-pm-panel" style="display: none; margin-bottom: 16px;">
-                <div style="background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 8px; padding: 10px; margin-bottom: 10px; font-size: 0.8rem;">
-                    <strong>Beneficiary:</strong> Green Meadows Society &bull; <strong>A/C:</strong> 50200098765432 &bull; <strong>IFSC:</strong> HDFC0000240
-                </div>
-                <div>
-                    <label style="font-size: 0.8rem; font-weight: 600; display: block; margin-bottom: 4px;">NEFT / IMPS UTR Reference No. <span style="color: #DC2626;">*</span></label>
-                    <input type="text" name="neft_ref" placeholder="e.g. HDFCN26023849102" class="form-control" style="font-size: 0.85rem; font-family: monospace;">
-                </div>
-            </div>
-
-            <!-- Cheque Panel -->
-            <div id="dash-panel-Cheque" class="dash-pm-panel" style="display: none; margin-bottom: 16px;">
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
-                    <div>
-                        <label style="font-size: 0.8rem; font-weight: 600; display: block; margin-bottom: 4px;">Cheque Number <span style="color: #DC2626;">*</span></label>
-                        <input type="text" name="cheque_number" placeholder="e.g. 000124" class="form-control" style="font-size: 0.85rem; font-family: monospace;">
-                    </div>
-                    <div>
-                        <label style="font-size: 0.8rem; font-weight: 600; display: block; margin-bottom: 4px;">Bank Name <span style="color: #DC2626;">*</span></label>
-                        <input type="text" name="cheque_bank" placeholder="e.g. SBI Indiranagar" class="form-control" style="font-size: 0.85rem;">
-                    </div>
-                </div>
-            </div>
-
-            <!-- Cash Panel -->
-            <div id="dash-panel-Cash" class="dash-pm-panel" style="display: none; margin-bottom: 16px;">
-                <div style="background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 8px; padding: 12px; font-size: 0.8rem; color: #475569;">
-                    📍 Pay directly at Accounts Desk (Clubhouse 1st Floor). Timings: 9:00 AM - 6:00 PM.
-                </div>
-            </div>
-
-            <div class="modal-footer" style="padding-top: 14px; border-top: 1px solid #F1F5F9; display: flex; justify-content: flex-end; gap: 10px;">
-                <button type="button" class="btn btn-secondary" onclick="closeModal('payment-modal')" style="padding: 8px 16px; font-size: 0.85rem; border-radius: 6px;">Cancel</button>
-                <button type="submit" class="btn btn-primary" id="btnDashPay" style="padding: 8px 20px; font-size: 0.9rem; font-weight: 700; border-radius: 6px; background: #059669; border-color: #059669;">
-                    Authorize Payment
-                </button>
-            </div>
-        </form>
     </div>
 </div>
 
 <style>
-.dash-pm-pill {
-    background: #F8FAFC;
-    border: 1px solid #E2E8F0;
-    border-radius: 8px;
-    padding: 8px;
-    text-align: center;
-    cursor: pointer;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 3px;
-    transition: all 0.15s;
-}
-.dash-pm-pill:hover {
-    background: #F1F5F9;
-}
-.dash-pm-pill.active {
-    background: #ECFDF5;
-    border-color: #10B981;
-    color: #059669;
+@media (max-width: 900px) {
+    .sc-dash-grid { grid-template-columns: 1fr !important; }
 }
 </style>
-{% endblock %}
-
-{% block extra_js %}
-<script>
-function selectDashPaymentMethod(method) {
-    document.getElementById('dash_payment_method').value = method;
-    document.querySelectorAll('.dash-pm-pill').forEach(function(pill) {
-        if (pill.getAttribute('data-method') === method) pill.classList.add('active');
-        else pill.classList.remove('active');
-    });
-    document.querySelectorAll('.dash-pm-panel').forEach(function(p) { p.style.display = 'none'; });
-    if (method === 'UPI') document.getElementById('dash-panel-UPI').style.display = 'block';
-    else if (method === 'Card') document.getElementById('dash-panel-Card').style.display = 'block';
-    else if (method === 'NetBanking') document.getElementById('dash-panel-NetBanking').style.display = 'block';
-    else if (method === 'Bank Transfer') document.getElementById('dash-panel-BankTransfer').style.display = 'block';
-    else if (method === 'Cheque') document.getElementById('dash-panel-Cheque').style.display = 'block';
-    else if (method === 'Cash') document.getElementById('dash-panel-Cash').style.display = 'block';
-}
-
-function openPaymentModal(billId, billTitle, billAmount) {
-    document.getElementById('modal-bill-title').innerText = billTitle;
-    document.getElementById('modal-bill-amount').innerText = '$' + parseFloat(billAmount).toFixed(2);
-    document.getElementById('payment-form').action = '/maintenance/pay/' + billId;
-    selectDashPaymentMethod('UPI');
-    var modal = document.getElementById('payment-modal');
-    if (modal) modal.style.display = 'block';
-}
-
-function closeModal(modalId) {
-    var modal = document.getElementById(modalId);
-    if (modal) modal.style.display = 'none';
-}
-
-window.onclick = function(event) {
-    var modal = document.getElementById('payment-modal');
-    if (event.target === modal) {
-        modal.style.display = 'none';
-    }
-}
-</script>
 {% endblock %}

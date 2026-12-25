@@ -47,23 +47,23 @@
     <div class="card-grid" style="margin: 1.5rem 0;">
         <div class="card">
             <span class="card-desc">Total Billed</span>
-            <div class="card-value" style="font-size: 1.5rem;">₹{{ "{:,.2f}".format(bill.total_amount) }}</div>
+            <div class="card-value" style="font-size: 1.5rem;">{{ bill.total_amount|inr }}</div>
             <span class="card-desc">Issued: {{ bill.issue_date.strftime('%d-%b-%Y') }}</span>
         </div>
         <div class="card">
             <span class="card-desc">Verified Paid</span>
-            <div class="card-value" style="font-size: 1.5rem; color: var(--success);">₹{{ "{:,.2f}".format(bill.total_paid) }}</div>
+            <div class="card-value" style="font-size: 1.5rem; color: var(--success);">{{ bill.total_paid|inr }}</div>
             <span class="card-desc">{{ bill.payments|selectattr('status', 'equalto', 'Verified')|list|length }} verified transaction(s)</span>
         </div>
         <div class="card">
             <span class="card-desc">Late Payment Charges</span>
-            <div class="card-value" style="font-size: 1.5rem; color: #9A542E;">₹{{ "{:,.2f}".format(bill.total_late_fees) }}</div>
+            <div class="card-value" style="font-size: 1.5rem; color: #9A542E;">{{ bill.total_late_fees|inr }}</div>
             <span class="card-desc">Policy: {{ bill.late_fee_type }}</span>
         </div>
         <div class="card">
             <span class="card-desc">Net Outstanding Balance</span>
             <div class="card-value" style="font-size: 1.5rem; color: {% if bill.total_outstanding > 0 %}var(--danger){% else %}var(--success){% endif %};">
-                ₹{{ "{:,.2f}".format(bill.total_outstanding) }}
+                {{ bill.total_outstanding|inr }}
             </div>
             <span class="card-desc">Due: {{ bill.due_date.strftime('%d-%b-%Y') }}</span>
         </div>
@@ -111,22 +111,22 @@
                     {% endif %}
                 </td>
                 <td style="font-weight: 600;">
-                    ₹{{ "{:,.2f}".format(a.allocated_amount) }}
+                    {{ a.allocated_amount|inr }}
                     {% if a.allocated_percentage %}
                         <span style="font-size: 0.75rem; color: var(--text-muted); font-weight: normal;">({{ a.allocated_percentage }}%)</span>
                     {% endif %}
                 </td>
                 <td>
                     {% if a.total_late_fees > 0 %}
-                        <span style="color: #9A542E; font-weight: 600;">+₹{{ "{:,.2f}".format(a.total_late_fees) }}</span>
+                        <span style="color: #9A542E; font-weight: 600;">+{{ a.total_late_fees|inr }}</span>
                     {% else %}
                         <span style="color: var(--text-muted);">₹0.00</span>
                     {% endif %}
                 </td>
-                <td style="color: var(--success); font-weight: 600;">₹{{ "{:,.2f}".format(a.amount_paid) }}</td>
+                <td style="color: var(--success); font-weight: 600;">{{ a.amount_paid|inr }}</td>
                 <td>
                     {% if a.balance_due > 0 %}
-                        <strong style="color: var(--danger);">₹{{ "{:,.2f}".format(a.balance_due) }}</strong>
+                        <strong style="color: var(--danger);">{{ a.balance_due|inr }}</strong>
                     {% else %}
                         <span style="color: var(--success); font-weight: 600;">Settled</span>
                     {% endif %}
@@ -148,7 +148,7 @@
                 <td style="text-align: right;">
                     {% if a.user_id == current_user.id and a.status != 'Paid' and a.status != 'Cancelled' %}
                         <button type="button" class="btn btn-primary btn-sm" onclick="openPaymentModal({{ a.id }}, '{{ a.balance_due }}')">
-                            Pay ₹{{ "{:,.2f}".format(a.balance_due) }}
+                            Pay {{ a.balance_due|inr }}
                         </button>
                     {% endif %}
                 </td>
@@ -186,7 +186,7 @@
                     {{ p.user.username }}
                     <span class="badge badge-info" style="font-size: 0.7rem;">{{ p.allocation.recipient_role }}</span>
                 </td>
-                <td style="font-weight: 700; color: var(--text-primary);">₹{{ "{:,.2f}".format(p.amount_paid) }}</td>
+                <td style="font-weight: 700; color: var(--text-primary);">{{ p.amount_paid|inr }}</td>
                 <td>{{ p.payment_method }}</td>
                 <td>{{ p.transaction_reference or '—' }}</td>
                 <td>
@@ -279,7 +279,7 @@
                 <td>{{ lf.applied_date.strftime('%d-%b-%Y') }}</td>
                 <td>{{ lf.allocation.user.username if lf.allocation and lf.allocation.user else 'All' }}</td>
                 <td>{{ lf.fee_type }} ({{ lf.fee_rate }})</td>
-                <td style="font-weight: 700; color: #9A542E;">₹{{ "{:,.2f}".format(lf.fee_amount) }}</td>
+                <td style="font-weight: 700; color: #9A542E;">{{ lf.fee_amount|inr }}</td>
                 <td>
                     {% if lf.is_waived %}
                         <span class="badge badge-success">Waived</span>

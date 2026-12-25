@@ -72,6 +72,12 @@
                     <td>
                         <div style="display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap;">
                             <a href="{{ url_for('staff.edit_staff', staff_id=staff.id) }}" class="btn btn-secondary btn-sm" style="padding: 0.25rem 0.5rem; font-size: 0.8rem;">Edit</a>
+                            {% if staff.user and staff.user_id != current_user.id %}
+                            <form action="{{ url_for('auth.admin_reset_password', user_id=staff.user.id) }}" method="POST" style="display: inline;" data-confirm="Reset the password for {{ staff.user.username }}? A temporary password will be shown to you once.">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="btn btn-outline btn-sm" style="padding: 0.25rem 0.5rem; font-size: 0.8rem;" title="Generate a temporary password for this staff member">Reset Password</button>
+                            </form>
+                            {% endif %}
                             
                             <form action="{{ url_for('staff.toggle_status', staff_id=staff.id) }}" method="POST" style="display: inline;">
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

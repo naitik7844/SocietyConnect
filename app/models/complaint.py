@@ -19,6 +19,8 @@ class Complaint(db.Model):
     resolution_notes = db.Column(db.Text, nullable=True)
     resolved_at = db.Column(db.DateTime, nullable=True)
     resolved_by_user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    satisfaction_rating = db.Column(db.Integer, nullable=True)
+    satisfaction_feedback = db.Column(db.Text, nullable=True)
 
     # Relationships
     flat = db.relationship('Flat', back_populates='complaints')
@@ -27,6 +29,8 @@ class Complaint(db.Model):
     assigned_by = db.relationship('User', foreign_keys=[assigned_by_user_id])
     resolved_by = db.relationship('User', foreign_keys=[resolved_by_user_id])
     history = db.relationship('ComplaintHistory', back_populates='complaint', order_by='ComplaintHistory.created_at.desc()', cascade='all, delete-orphan', lazy=True)
+    comments = db.relationship('ComplaintComment', back_populates='complaint', order_by='ComplaintComment.created_at.asc()', cascade='all, delete-orphan', lazy=True)
+    attachments = db.relationship('ComplaintAttachment', back_populates='complaint', order_by='ComplaintAttachment.created_at.asc()', cascade='all, delete-orphan', lazy=True)
 
     @property
     def reference_timestamp(self):

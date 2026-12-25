@@ -1,0 +1,148 @@
+{% extends 'layouts/dashboard_base.html' %}
+
+{% block title %}Payment Verification Queue | SocietyConnect{% endblock %}
+
+{% block content %}
+<div class="sc-page-head">
+    <div>
+        <h1>Payment Verification Queue</h1>
+        <p>Check the resident's reference and proof, then verify to issue a receipt or reject with a clear reason.</p>
+    </div>
+    <div class="sc-actions">
+        <span class="sc-pill {% if pending_payments %}sc-pill--pending{% else %}sc-pill--done{% endif %}">
+            {{ pending_payments|length }} pending verification{{ '' if pending_payments|length == 1 else 's' }}
+        </span>
+        <a href="{{ url_for('billing.admin_bills') }}" class="btn btn-secondary btn-sm">Back to Bills</a>
+    </div>
+</div>
+
+{% if pending_payments %}
+<div class="sc-grid-2" style="margin-bottom: 2rem;">
+    {% for p in pending_payments %}
+    <div class="sc-card" style="border-left: 4px solid var(--warning, #A36B18); display: flex; flex-direction: column; gap: 0.9rem;">
+        <div style="display: flex; justify-content: space-between; gap: 1rem; align-items: flex-start;">
+            <div>
+                <div style="font-size: 0.72rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-muted);">Payment #{{ p.id }}</div>
+                <h3 style="margin: 2px 0 2px; font-size: 1.05rem; color: var(--text-primary);">{{ p.bill.title }}</h3>
+                <span class="sc-muted">Bill #{{ p.bill.bill_number }} &middot; {{ p.bill.flat.building.name }} &middot; Flat {{ p.bill.flat.flat_number }}</span>
+            </div>
+            <div style="text-align: right; flex: 0 0 auto;">
+                <div style="font-size: 1.3rem; font-weight: 800; color: var(--primary-color, #2F4A3A);">{{ p.amount_paid|inr }}</div>
+                <span class="sc-pill sc-pill--pending">Pending</span>
+            </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.6rem 1rem; font-size: 0.85rem;">
+            <div>
+                <span class="sc-muted" style="display: block;">Paid by</span>
+                <strong>{{ p.user.username if p.user else '—' }}</strong>
+                {% if p.allocation %}<span class="sc-pill sc-pill--info" style="margin-left: 4px;">{{ p.allocation.recipient_role }}</span>{% endif %}
+            </div>
+            <div>
+                <span class="sc-muted" style="display: block;">Method</span>
+                <strong>{{ p.payment_method }}</strong>
+            </div>
+            <div>
+                <span class="sc-muted" style="display: block;">Reference / UTR</span>
+                <strong style="word-break: break-word;">{{ p.transaction_reference or 'Not provided' }}</strong>
+            </div>
+            <div>
+                <span class="sc-muted" style="display: block;">Submitted</span>
+                <strong>{{ p.payment_date|date_in }}</strong>
+            </div>
+        </div>
+
+        {% if p.notes %}
+        <div style="font-size: 0.83rem; background: var(--table-header-bg, #F1F2ED); border-radius: 8px; padding: 8px 10px; color: var(--text-subheading);">
+            <strong>Payer note:</strong> {{ p.notes }}
+        </div>
+        {% endif %}
+
+        {% if p.attachment_path %}
+        {% set ext = p.attachment_path.lower().rsplit('.', 1)[-1] %}
+        <div style="display: flex; gap: 12px; align-items: center;">
+            {% if ext in ['png', 'jpg', 'jpeg', 'gif', 'webp'] %}
+            <a href="{{ url_for('uploaded_file', filename=p.attachment_path) }}" target="_blank" rel="noopener">
+                <img src="{{ url_for('uploaded_file', filename=p.attachment_path) }}" alt="Payment proof for payment {{ p.id }}" class="sc-proof-thumb" style="width: 110px; height: 82px;">
+            </a>
+            {% endif %}
+            <a href="{{ url_for('uploaded_file', filename=p.attachment_path) }}" target="_blank" rel="noopener" class="btn btn-outline btn-sm">Open proof {{ '(' ~ ext|upper ~ ')' if ext == 'pdf' else '' }}</a>
+        </div>
+        {% else %}
+        <span class="sc-muted">No proof file was attached — confirm the reference against your bank/UPI statement before verifying.</span>
+        {% endif %}
+
+        <hr class="sc-divider" style="margin: 0.2rem 0;">
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.8rem;">
+            <form action="{{ url_for('billing.verify_payment', payment_id=p.id) }}" method="POST" style="margin: 0; display: flex; flex-direction: column; gap: 6px;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="next" value="{{ url_for('billing.verifications') }}">
+                <input type="text" name="verification_notes" class="form-control" placeholder="Verification note (optional)" style="font-size: 0.82rem; padding: 0.5rem 0.7rem;">
+                <button type="submit" class="btn btn-primary btn-sm" style="width: 100%;">&#10003; Verify &amp; Issue Receipt</button>
+            </form>
+            <form action="{{ url_for('billing.reject_payment', payment_id=p.id) }}" method="POST" style="margin: 0; display: flex; flex-direction: column; gap: 6px;" data-confirm="Reject this payment submission? The resident will be notified.">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="next" value="{{ url_for('billing.verifications') }}">
+                <input type="text" name="rejection_reason" class="form-control" placeholder="Reason for rejection (shown to resident)" required style="font-size: 0.82rem; padding: 0.5rem 0.7rem;">
+                <button type="submit" class="btn btn-outline btn-sm" style="width: 100%; color: var(--danger, #B5473A); border-color: var(--danger, #B5473A);">&#10007; Reject Payment</button>
+            </form>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="sc-card sc-empty" style="margin-bottom: 2rem;">
+    <h3>All caught up</h3>
+    <p>There are no payments waiting for verification right now. New submissions from the Payment Wall will appear here instantly.</p>
+</div>
+{% endif %}
+
+{% if recent_payments %}
+<div class="sc-card" style="padding: 0; overflow: hidden;">
+    <div style="padding: 14px 16px; border-bottom: 1px solid var(--border-color, #E3E2DC); background: var(--table-header-bg, #F1F2ED);">
+        <strong style="font-size: 0.95rem; color: var(--text-primary);">Recently processed payments</strong>
+    </div>
+    <div class="table-container" style="border: none; box-shadow: none; margin: 0;">
+        <table class="custom-table">
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Bill &amp; Flat</th>
+                    <th>Payer</th>
+                    <th>Amount</th>
+                    <th>Method / Reference</th>
+                    <th>Status</th>
+                    <th>Receipt</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for p in recent_payments %}
+                <tr>
+                    <td>{{ (p.verified_at or p.payment_date)|date_in }}</td>
+                    <td>
+                        <strong>{{ p.bill.title }}</strong>
+                        <span style="display: block; font-size: 0.75rem; color: var(--text-muted);">Flat {{ p.bill.flat.flat_number }}</span>
+                    </td>
+                    <td>{{ p.user.username if p.user else '—' }}</td>
+                    <td><strong>{{ p.amount_paid|inr }}</strong></td>
+                    <td>
+                        {{ p.payment_method }}
+                        {% if p.transaction_reference %}<span style="display: block; font-size: 0.75rem; color: var(--text-muted);">{{ p.transaction_reference }}</span>{% endif %}
+                    </td>
+                    <td>
+                        <span class="sc-pill {% if p.status == 'Verified' %}sc-pill--done{% elif p.status == 'Rejected' %}sc-pill--danger{% else %}sc-pill--muted{% endif %}">{{ p.status }}</span>
+                    </td>
+                    <td>
+                        {% if p.receipt %}
+                        <a href="{{ url_for('billing.printable_receipt', receipt_id=p.receipt.id) }}" target="_blank" class="btn btn-outline btn-sm" style="padding: 3px 9px; font-size: 0.76rem;">{{ p.receipt.receipt_number }}</a>
+                        {% else %}<span class="sc-muted">—</span>{% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

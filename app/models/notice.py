@@ -11,6 +11,7 @@ class Notice(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     expiry_date = db.Column(db.Date, nullable=True)
     attachment_path = db.Column(db.String(255), nullable=True)
+    is_pinned = db.Column(db.Boolean, default=False, nullable=False)
 
     # Relationships
     creator = db.relationship('User', back_populates='created_notices')

@@ -12,12 +12,17 @@ class Visitor(db.Model):
     check_in_time = db.Column(db.DateTime, default=datetime.utcnow)
     check_out_time = db.Column(db.DateTime, nullable=True)
     vehicle_number = db.Column(db.String(20))
-    status = db.Column(db.String(50), default='Checked-In')  # Checked-In, Checked-Out
+    status = db.Column(db.String(50), default='Checked-In')  # Expected, Checked-In, Checked-Out, Cancelled
     checked_in_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    is_preapproved = db.Column(db.Boolean, default=False, nullable=False)
+    gate_pass_code = db.Column(db.String(20), nullable=True, index=True)
+    expected_at = db.Column(db.DateTime, nullable=True)
+    created_by_user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
 
     # Relationships
     flat = db.relationship('Flat', back_populates='visitors')
     security_user = db.relationship('User', foreign_keys=[checked_in_by])
+    creator = db.relationship('User', foreign_keys=[created_by_user_id])
 
     def to_dict(self):
         return {

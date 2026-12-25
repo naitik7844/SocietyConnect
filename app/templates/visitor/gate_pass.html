@@ -1,0 +1,101 @@
+{% extends 'layouts/dashboard_base.html' %}
+
+{% block title %}Gate Pass {{ visitor.gate_pass_code or '' }} | SocietyConnect{% endblock %}
+
+{% block content %}
+<div class="sc-page-head">
+    <div>
+        <a href="{{ url_for('visitor.my_gate_passes') if current_user.is_resident else url_for('visitor.list_visitors') }}" style="color: var(--text-muted); text-decoration: none; font-size: 0.84rem; display: inline-flex; align-items: center; gap: 6px; margin-bottom: 6px;">
+            &larr; Back
+        </a>
+        <h1>Visitor Gate Pass</h1>
+        <p>{{ settings.society_name }}</p>
+    </div>
+    <div class="sc-actions">
+        <button type="button" class="btn btn-secondary btn-sm" onclick="window.print()">Print / Save Pass</button>
+        {% set share_text = "Gate pass " ~ (visitor.gate_pass_code or '') ~ " for " ~ visitor.name ~ " at " ~ settings.society_name ~ ", Flat " ~ (visitor.flat.flat_number if visitor.flat else '') ~ ". Expected " ~ (visitor.expected_at.strftime('%d %b %Y, %I:%M %p') if visitor.expected_at else 'today') ~ ". Please show this at the gate." %}
+        <a class="sc-wa-btn" href="{{ share_text|wa_share }}" target="_blank" rel="noopener">Share on WhatsApp</a>
+    </div>
+</div>
+
+<div class="sc-card sc-gate-pass" style="max-width: 620px; margin: 0 auto; padding: 0; overflow: hidden;">
+    <div style="background: var(--primary-color, #2F4A3A); color: #FFFFFF; padding: 20px 24px; display: flex; justify-content: space-between; gap: 1rem; align-items: center; flex-wrap: wrap;">
+        <div>
+            <div style="font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.8; font-weight: 700;">SocietyConnect Gate Pass</div>
+            <div style="font-size: 1.2rem; font-weight: 800; margin-top: 2px;">{{ settings.society_name }}</div>
+            <div style="font-size: 0.8rem; opacity: 0.85;">{{ settings.society_address }}</div>
+        </div>
+        <span class="sc-pill {% if visitor.status == 'Expected' %}sc-pill--info{% elif visitor.status == 'Checked-In' %}sc-pill--done{% elif visitor.status == 'Cancelled' %}sc-pill--danger{% else %}sc-pill--pending{% endif %}" style="font-size: 0.8rem;">{{ visitor.status }}</span>
+    </div>
+
+    <div style="padding: 22px 24px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 20px; align-items: center;" class="sc-pass-body">
+        <div style="display: grid; gap: 12px;">
+            <div>
+                <span class="sc-eyebrow">Visitor</span>
+                <div style="font-size: 1.25rem; font-weight: 800; color: var(--text-primary);">{{ visitor.name }}</div>
+                <span class="sc-muted" style="font-size: 0.85rem;">{{ visitor.phone }} &bull; {{ visitor.purpose }}</span>
+            </div>
+            <div>
+                <span class="sc-eyebrow">Visiting</span>
+                <div style="font-weight: 700; color: var(--text-primary);">
+                    Flat {{ visitor.flat.flat_number if visitor.flat else '—' }}{% if visitor.flat and visitor.flat.building %}, {{ visitor.flat.building.name }}{% endif %}
+                </div>
+            </div>
+            <div>
+                <span class="sc-eyebrow">Expected arrival</span>
+                <div style="font-weight: 700; color: var(--text-primary);">{{ visitor.expected_at|date_in('%A, %d %b %Y, %I:%M %p') if visitor.expected_at else 'Today' }}</div>
+            </div>
+            {% if visitor.vehicle_number %}
+            <div>
+                <span class="sc-eyebrow">Vehicle</span>
+                <div style="font-weight: 700; color: var(--text-primary);">{{ visitor.vehicle_number }}</div>
+            </div>
+            {% endif %}
+            <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 12px; background: var(--very-light-sage, #EEF4EC); border-radius: 10px; border: 1px dashed var(--primary-color, #2F4A3A); width: fit-content;">
+                <span class="sc-muted" style="font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;">Gate code</span>
+                <code style="font-family: monospace; font-size: 1.35rem; font-weight: 800; letter-spacing: 0.08em; color: var(--primary-color, #2F4A3A);">{{ visitor.gate_pass_code or '—' }}</code>
+                <button type="button" class="sc-copy-btn" onclick="scCopy({{ (visitor.gate_pass_code or '')|tojson }}, this)">Copy</button>
+            </div>
+        </div>
+
+        {% if pass_qr %}
+        <figure class="sc-qr-card" style="margin: 0; text-align: center;">
+            <img src="{{ pass_qr }}" alt="Gate pass QR for {{ visitor.name }}" width="150" height="150" style="width: 150px; height: 150px;">
+            <figcaption style="font-size: 0.72rem;">Show at the gate</figcaption>
+        </figure>
+        {% endif %}
+    </div>
+
+    {% if visitor.status == 'Checked-In' and visitor.check_in_time %}
+    <div style="padding: 12px 24px; background: #F5FAF5; border-top: 1px solid var(--border-color, #E3E2DC); font-size: 0.85rem; color: #2F6B40;">
+        <strong>Checked in:</strong> {{ visitor.check_in_time.strftime('%d %b %Y, %I:%M %p') }}{% if visitor.security_user %} by {{ visitor.security_user.username }}{% endif %}
+    </div>
+    {% elif visitor.status == 'Checked-Out' and visitor.check_out_time %}
+    <div style="padding: 12px 24px; background: var(--table-header-bg, #F1F2ED); border-top: 1px solid var(--border-color, #E3E2DC); font-size: 0.85rem; color: var(--text-secondary);">
+        <strong>Checked out:</strong> {{ visitor.check_out_time.strftime('%d %b %Y, %I:%M %p') }}
+    </div>
+    {% elif visitor.status == 'Expected' and current_user.is_security %}
+    <div style="padding: 14px 24px; border-top: 1px solid var(--border-color, #E3E2DC); display: flex; justify-content: flex-end;">
+        <form action="{{ url_for('visitor.check_in_visitor', visitor_id=visitor.id) }}" method="POST" style="margin: 0;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="next" value="{{ url_for('visitor.list_visitors', status='Checked-In') }}">
+            <button type="submit" class="btn btn-primary">Check In Visitor</button>
+        </form>
+    </div>
+    {% endif %}
+</div>
+
+<p class="sc-muted" style="max-width: 620px; margin: 1rem auto 0; font-size: 0.8rem; text-align: center;">
+    Gate passes are valid for the expected visit only. Security may ask for a photo ID at the gate. For help call {{ settings.contact_phone }}.
+</p>
+
+<style>
+@media (max-width: 640px) {
+    .sc-pass-body { grid-template-columns: 1fr !important; }
+}
+@media print {
+    .sc-page-head, .navbar, .sidebar, .mobile-bottom-nav, .sc-page-head ~ p { display: none !important; }
+    .sc-gate-pass { box-shadow: none !important; border: 1px solid #999 !important; max-width: 100% !important; }
+}
+</style>
+{% endblock %}

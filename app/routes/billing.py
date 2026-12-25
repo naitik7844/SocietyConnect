@@ -1,4 +1,6 @@
 import os
+import uuid
+from datetime import date, timedelta
 from decimal import Decimal
 from flask import (
     Blueprint, render_template, redirect, url_for, flash,
@@ -9,6 +11,10 @@ from models.db import db
 from utils.decorators import role_required
 from utils.validators import safe_redirect_target
 from utils.payment_methods import get_payment_methods, get_payment_details, PAYMENT_METHOD_KEYS
+from utils.formatting import format_inr
+from utils.qr import build_upi_uri, qr_data_uri
+from utils.society_settings import get_society_settings, save_society_settings, SETTING_LABELS
+from utils.email import email_configured
 from services.billing_service import BillingService
 from services.razorpay_service import RazorpayService
 from models.flat import Flat
@@ -26,6 +32,50 @@ from models.billing import (
 )
 
 billing_bp = Blueprint('billing', __name__, url_prefix='/billing')
+
+
+def _normalize_payment_method(raw):
+    method = (raw or 'UPI').strip()
+    if method in ('Cheque / DD',):
+        method = 'Cheque'
+    elif method in ('Bank Transfer (NEFT/RTGS/IMPS)',):
+        method = 'Bank Transfer'
+    return method
+
+
+def _resolve_payment_reference(payment_method, form):
+    """Use the explicit reference if given, otherwise synthesise one from method-specific fields."""
+    transaction_reference = (form.get('transaction_reference') or '').strip() or None
+    if transaction_reference:
+        return transaction_reference
+    if payment_method in ['Credit Card', 'Debit Card']:
+        card_num = (form.get('card_number') or '').replace(' ', '')
+        last4 = card_num[-4:] if len(card_num) >= 4 else 'XXXX'
+        card_type = form.get('card_type', 'Card')
+        return f"{card_type} *{last4}"
+    if payment_method == 'UPI':
+        upi_id = form.get('upi_id')
+        upi_ref = form.get('upi_ref')
+        return upi_ref or upi_id or 'UPI-Payment'
+    if payment_method == 'Net Banking':
+        bank_name = form.get('bank_name') or 'Net Banking'
+        bank_ref = form.get('bank_ref')
+        return f"{bank_name}: {bank_ref}" if bank_ref else bank_name
+    if payment_method in ['Bank Transfer', 'Bank Transfer (NEFT/RTGS/IMPS)']:
+        neft_ref = form.get('neft_ref')
+        return neft_ref or 'NEFT/IMPS Transfer'
+    if payment_method in ['Cheque', 'Cheque / DD']:
+        cheque_no = form.get('cheque_number')
+        cheque_bank = form.get('cheque_bank')
+        return f"Chq #{cheque_no} ({cheque_bank})" if cheque_no else 'Cheque Payment'
+    if payment_method == 'Digital Wallet':
+        wallet_name = form.get('wallet_name', 'Wallet')
+        wallet_phone = form.get('wallet_phone')
+        return f"{wallet_name} ({wallet_phone})" if wallet_phone else wallet_name
+    if payment_method == 'Cash':
+        cash_slip = (form.get('cash_receipt_no') or '').strip()
+        return cash_slip or 'Cash at Counter'
+    return None
 
 
 # -----------------------------------------------------------------------------
@@ -120,6 +170,16 @@ def my_bills():
         user_id=current_user.id
     ).order_by(BillingNotification.created_at.desc()).limit(10).all()
 
+    unpaid_allocations = BillingService.get_unpaid_allocations(current_user.id)
+    total_due = round(sum((float(a.balance_due) for a in unpaid_allocations), 0.0), 2)
+    recent_payments = (
+        BillPayment.query
+        .filter_by(user_id=current_user.id)
+        .order_by(BillPayment.payment_date.desc(), BillPayment.id.desc())
+        .limit(10)
+        .all()
+    )
+
     return render_template(
         'billing/my_bills.html',
         allocations=allocations,
@@ -127,7 +187,10 @@ def my_bills():
         flat=flat,
         resident=resident_rec,
         notifications=notifications,
-        current_status=status
+        current_status=status,
+        unpaid_allocations=unpaid_allocations,
+        total_due=total_due,
+        recent_payments=recent_payments,
     )
 
 
@@ -295,7 +358,14 @@ def allocation_detail(allocation_id):
         flash("Unauthorized access attempt.", 'danger')
         return redirect(url_for('billing.my_bills'))
 
-    return render_template('billing/allocation_detail.html', allocation=alloc, bill=alloc.bill)
+    timeline = BillingService.get_payment_timeline(alloc)
+    return render_template(
+        'billing/allocation_detail.html',
+        allocation=alloc,
+        bill=alloc.bill,
+        timeline=timeline,
+        payment_details=get_payment_details(),
+    )
 
 
 # -----------------------------------------------------------------------------
@@ -313,48 +383,14 @@ def submit_payment(allocation_id):
         return redirect(url_for('billing.my_bills'))
 
     amount = request.form.get('amount')
-    payment_method = (request.form.get('payment_method') or 'UPI').strip()
-    if payment_method in ('Cheque / DD',):
-        payment_method = 'Cheque'
-    elif payment_method in ('Bank Transfer (NEFT/RTGS/IMPS)',):
-        payment_method = 'Bank Transfer'
+    payment_method = _normalize_payment_method(request.form.get('payment_method'))
     if payment_method not in PAYMENT_METHOD_KEYS:
         flash("Unsupported payment method selected.", 'danger')
         return redirect(safe_redirect_target(request.referrer, url_for('billing.my_bills'), request.host_url))
 
-    transaction_reference = (request.form.get('transaction_reference') or '').strip() or None
+    transaction_reference = _resolve_payment_reference(payment_method, request.form)
     notes = request.form.get('notes')
     proof_file = request.files.get('payment_proof')
-
-    # Synthesize reference if specific method inputs provided
-    if not transaction_reference:
-        if payment_method in ['Credit Card', 'Debit Card']:
-            card_num = (request.form.get('card_number') or '').replace(' ', '')
-            last4 = card_num[-4:] if len(card_num) >= 4 else 'XXXX'
-            card_type = request.form.get('card_type', 'Card')
-            transaction_reference = f"{card_type} *{last4}"
-        elif payment_method == 'UPI':
-            upi_id = request.form.get('upi_id')
-            upi_ref = request.form.get('upi_ref')
-            transaction_reference = upi_ref or upi_id or 'UPI-Payment'
-        elif payment_method == 'Net Banking':
-            bank_name = request.form.get('bank_name') or 'Net Banking'
-            bank_ref = request.form.get('bank_ref')
-            transaction_reference = f"{bank_name}: {bank_ref}" if bank_ref else bank_name
-        elif payment_method in ['Bank Transfer', 'Bank Transfer (NEFT/RTGS/IMPS)']:
-            neft_ref = request.form.get('neft_ref')
-            transaction_reference = neft_ref or 'NEFT/IMPS Transfer'
-        elif payment_method in ['Cheque', 'Cheque / DD']:
-            cheque_no = request.form.get('cheque_number')
-            cheque_bank = request.form.get('cheque_bank')
-            transaction_reference = f"Chq #{cheque_no} ({cheque_bank})" if cheque_no else 'Cheque Payment'
-        elif payment_method == 'Digital Wallet':
-            wallet_name = request.form.get('wallet_name', 'Wallet')
-            wallet_phone = request.form.get('wallet_phone')
-            transaction_reference = f"{wallet_name} ({wallet_phone})" if wallet_phone else wallet_name
-        elif payment_method == 'Cash':
-            cash_slip = (request.form.get('cash_receipt_no') or '').strip()
-            transaction_reference = cash_slip or 'Cash at Counter'
 
     payment, error = BillingService.submit_payment(
         allocation_id=allocation_id,
@@ -548,6 +584,13 @@ def checkout(allocation_id):
     key_id, _, _ = RazorpayService.get_credentials()
     is_configured = RazorpayService.is_configured()
 
+    details = get_payment_details()
+    upi_uri = build_upi_uri(
+        details['upi_id'], details['society_name'],
+        amount=alloc.balance_due,
+        note=f"Bill {alloc.bill.bill_number}",
+    )
+
     return render_template(
         'billing/checkout.html',
         allocation=alloc,
@@ -555,7 +598,9 @@ def checkout(allocation_id):
         razorpay_key_id=key_id,
         is_configured=is_configured,
         payment_methods=get_payment_methods(),
-        payment_details=get_payment_details(),
+        payment_details=details,
+        upi_uri=upi_uri,
+        upi_qr=qr_data_uri(upi_uri) if upi_uri else '',
         user=current_user
     )
 
@@ -739,5 +784,223 @@ def refund_payment(payment_id):
         flash("Payment refund recorded successfully. Ledger balance updated.", "success")
 
     return redirect(safe_redirect_target(request.referrer, url_for('billing.admin_bills'), request.host_url))
+
+
+# -----------------------------------------------------------------------------
+# 9. Verification Queue (Admin)
+# -----------------------------------------------------------------------------
+@billing_bp.route('/verifications')
+@login_required
+@role_required('Admin')
+def verifications():
+    """Dedicated queue with large proof previews and one-click Verify / Reject."""
+    pending = BillPayment.query.filter_by(status='Pending Verification').order_by(
+        BillPayment.payment_date.asc(), BillPayment.id.asc()
+    ).all()
+    recent = BillPayment.query.filter(
+        BillPayment.status.in_(['Verified', 'Rejected', 'Refunded'])
+    ).order_by(BillPayment.verified_at.desc(), BillPayment.id.desc()).limit(15).all()
+    return render_template(
+        'billing/verifications.html',
+        pending_payments=pending,
+        recent_payments=recent,
+    )
+
+
+# -----------------------------------------------------------------------------
+# 10. Combined "Pay All Dues" Checkout
+# -----------------------------------------------------------------------------
+@billing_bp.route('/pay-all', methods=['GET', 'POST'])
+@login_required
+def pay_all():
+    """
+    Combined cart checkout: pays every selected unpaid allocation in one step.
+    Each selected allocation gets its own pending payment record so the admin
+    can verify them individually and a receipt is issued per bill share.
+    """
+    BillingService.ensure_default_categories()
+    unpaid = BillingService.get_unpaid_allocations(current_user.id)
+
+    if not unpaid:
+        flash("You have no outstanding dues — everything is settled!", 'info')
+        return redirect(url_for('billing.my_bills'))
+
+    if request.method == 'POST':
+        selected_ids = set()
+        for raw in request.form.getlist('allocation_ids'):
+            try:
+                selected_ids.add(int(raw))
+            except (TypeError, ValueError):
+                continue
+        chosen = [a for a in unpaid if a.id in selected_ids]
+        if not chosen:
+            flash("Select at least one due to pay.", 'warning')
+            return redirect(url_for('billing.pay_all'))
+
+        method = _normalize_payment_method(request.form.get('payment_method'))
+        if method not in PAYMENT_METHOD_KEYS:
+            flash("Unsupported payment method selected.", 'danger')
+            return redirect(url_for('billing.pay_all'))
+
+        reference = _resolve_payment_reference(method, request.form)
+        if not reference or reference in ('UPI-Payment', 'NEFT/IMPS Transfer', 'Cheque Payment', 'Cash at Counter'):
+            reference = f"PAYALL-{uuid.uuid4().hex[:8].upper()}"
+        notes = (request.form.get('notes') or '').strip()
+        proof = request.files.get('payment_proof')
+
+        created = 0
+        total_submitted = Decimal('0.00')
+        errors = []
+        for index, alloc in enumerate(chosen):
+            amount = alloc.balance_due
+            if amount <= 0:
+                continue
+            batch_note = f"{notes} [Pay-all: {len(chosen)} bill(s) in one payment]".strip()
+            payment, error = BillingService.submit_payment(
+                allocation_id=alloc.id,
+                user_id=current_user.id,
+                amount_paid=amount,
+                payment_method=method,
+                transaction_reference=reference,
+                notes=batch_note,
+                attachment_file=proof if index == 0 else None,
+            )
+            if error:
+                errors.append(f"{alloc.bill.title}: {error}")
+            else:
+                created += 1
+                total_submitted += Decimal(str(payment.amount_paid or 0))
+
+        if created:
+            flash(
+                f"Submitted {created} payment(s) totalling {format_inr(total_submitted)} via {method}. "
+                "They stay 'Pending Verification' until the society admin confirms them.",
+                'success',
+            )
+            if errors:
+                flash("Some bills could not be submitted: " + "; ".join(errors), 'warning')
+            return redirect(url_for('billing.my_bills'))
+
+        flash("Payments could not be submitted: " + "; ".join(errors or ['Unknown error']), 'danger')
+        return redirect(url_for('billing.pay_all'))
+
+    total_due = round(sum((float(a.balance_due) for a in unpaid), 0.0), 2)
+    details = get_payment_details()
+    upi_uri = build_upi_uri(
+        details['upi_id'], details['society_name'], amount=total_due,
+        note='Society dues',
+    )
+    return render_template(
+        'billing/pay_all.html',
+        allocations=unpaid,
+        total_due=total_due,
+        payment_methods=get_payment_methods(),
+        payment_details=details,
+        upi_uri=upi_uri,
+        upi_qr=qr_data_uri(upi_uri) if upi_uri else '',
+    )
+
+
+# -----------------------------------------------------------------------------
+# 11. Bulk Bill Generation (Admin)
+# -----------------------------------------------------------------------------
+@billing_bp.route('/bulk', methods=['GET', 'POST'])
+@login_required
+@role_required('Admin')
+def bulk_bills():
+    """Generate the same bill for many flats in one pass (e.g. monthly maintenance)."""
+    BillingService.ensure_default_categories()
+    categories = BillingService.get_all_categories()
+    flats = Flat.query.order_by(Flat.building_id.asc(), Flat.flat_number.asc()).all()
+
+    if request.method == 'POST':
+        flat_ids = request.form.getlist('flat_ids')
+        category_id = request.form.get('category_id', type=int)
+        title = (request.form.get('title') or '').strip()
+        description = (request.form.get('description') or '').strip()
+        billing_period = (request.form.get('billing_period') or '').strip() or None
+        total_amount = request.form.get('total_amount')
+        assigned_to = request.form.get('assigned_to', 'Owner')
+        issue_date = request.form.get('issue_date') or None
+        due_date = request.form.get('due_date') or None
+
+        if not flat_ids:
+            flash("Select at least one flat to bill.", 'warning')
+            return redirect(url_for('billing.bulk_bills'))
+        if not title:
+            flash("Enter a bill title.", 'warning')
+            return redirect(url_for('billing.bulk_bills'))
+
+        created = 0
+        total_billed = Decimal('0.00')
+        failures = []
+        for raw_id in flat_ids:
+            try:
+                flat_id = int(raw_id)
+            except (TypeError, ValueError):
+                continue
+            flat = Flat.query.get(flat_id)
+            if not flat:
+                continue
+            bill, error = BillingService.create_bill(
+                flat_id=flat.id,
+                category_id=category_id,
+                title=title,
+                description=description,
+                billing_period=billing_period,
+                total_amount=total_amount,
+                assigned_to=assigned_to,
+                issue_date=issue_date,
+                due_date=due_date,
+                created_by_user_id=current_user.id,
+            )
+            if error:
+                failures.append(f"Flat {flat.flat_number}: {error}")
+            else:
+                created += 1
+                total_billed += Decimal(str(bill.total_amount or 0))
+
+        if created:
+            flash(f"{created} bill(s) generated totalling {format_inr(total_billed)}.", 'success')
+            if failures:
+                shown = '; '.join(failures[:5])
+                more = f" (+{len(failures) - 5} more)" if len(failures) > 5 else ''
+                flash(f"Skipped {len(failures)} flat(s): {shown}{more}", 'warning')
+            return redirect(url_for('billing.admin_bills'))
+
+        flash("No bills were generated. " + "; ".join(failures[:4] or ['Check the form and try again.']), 'danger')
+
+    return render_template(
+        'billing/bulk_bills.html',
+        categories=categories,
+        flats=flats,
+        today=date.today().isoformat(),
+        default_due=(date.today() + timedelta(days=15)).isoformat(),
+    )
+
+
+# -----------------------------------------------------------------------------
+# 12. Society & Payment Settings (Admin, stored in DB)
+# -----------------------------------------------------------------------------
+@billing_bp.route('/settings', methods=['GET', 'POST'])
+@login_required
+@role_required('Admin')
+def settings():
+    """Admin-editable society profile and collection details used across the app."""
+    if request.method == 'POST':
+        updated = save_society_settings(request.form)
+        flash(
+            f"Society & payment settings saved ({updated} change(s)). "
+            "They are now used on the Payment Wall, bills, receipts and gate passes.",
+            'success',
+        )
+        return redirect(url_for('billing.settings'))
+
+    return render_template(
+        'billing/settings.html',
+        settings=get_society_settings(),
+        labels=SETTING_LABELS,
+        email_enabled=email_configured(),
+    )
 
 

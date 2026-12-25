@@ -174,8 +174,8 @@
     <div class="receipt-card">
         <div class="receipt-header">
             <div>
-                <div class="brand-title">{{ bill.society.name if bill.society else 'SocietyConnect' }}</div>
-                <div class="brand-sub">Official Payment Receipt</div>
+                <div class="brand-title">{{ society_settings.society_name or (bill.society.name if bill.society else 'SocietyConnect') }}</div>
+                <div class="brand-sub">Official Payment Receipt{% if society_settings.society_address %} &bull; {{ society_settings.society_address }}{% endif %}</div>
             </div>
             <div class="receipt-badge">Verified & Paid</div>
         </div>
@@ -183,7 +183,7 @@
         <div class="receipt-body">
             <div class="amount-hero">
                 <div class="label">Amount Received</div>
-                <div class="val">₹{{ "%.2f"|format(receipt.amount_paid) }}</div>
+                <div class="val">{{ receipt.amount_paid|inr }}</div>
                 <div><span class="status-pill">Payment Status: Verified</span></div>
             </div>
 
@@ -217,16 +217,16 @@
                         <td>
                             <span style="font-family: 'JetBrains Mono', monospace; font-size: 0.8rem;">Bill #{{ bill.bill_number }}</span>
                         </td>
-                        <td class="amount">₹{{ "%.2f"|format(allocation.allocated_amount) }}</td>
+                        <td class="amount">{{ allocation.allocated_amount|inr }}</td>
                     </tr>
                     <tr>
                         <td colspan="2"><strong>Payment Method:</strong> {{ payment.payment_method }} (Txn Ref: {{ payment.transaction_reference or 'N/A' }})</td>
-                        <td class="amount" style="color: #059669;">-₹{{ "%.2f"|format(payment.amount) }}</td>
+                        <td class="amount" style="color: #059669;">-{{ payment.amount|inr }}</td>
                     </tr>
                     <tr style="background: #fafafa; font-weight: 700;">
                         <td colspan="2">Remaining Allocation Balance</td>
                         <td class="amount" style="color: {{ '#dc2626' if allocation.balance_amount > 0 else '#059669' }};">
-                            ₹{{ "%.2f"|format(allocation.balance_amount) }}
+                            {{ allocation.balance_amount|inr }}
                         </td>
                     </tr>
                 </tbody>
@@ -241,15 +241,15 @@
                 <div class="info-group">
                     <div class="title">Flat / Society Info</div>
                     <div class="desc">Flat {{ bill.flat.flat_number if bill.flat else '-' }}{% if bill.flat and bill.flat.block %}, Block {{ bill.flat.block }}{% endif %}</div>
-                    <div class="sub">{{ bill.society.name if bill.society else '-' }}</div>
+                    <div class="sub">{{ society_settings.society_name or (bill.society.name if bill.society else '-') }}</div>
                 </div>
             </div>
         </div>
 
         <div class="receipt-footer">
             <div class="footer-note">
-                This is an electronically generated receipt issued by SocietyConnect.<br>
-                For any discrepancies, contact your society management office.
+                This is an electronically generated receipt issued by {{ society_settings.society_name or 'SocietyConnect' }}.<br>
+                For any discrepancies, contact the society office{% if society_settings.contact_phone %}: {{ society_settings.contact_phone }}{% if society_settings.contact_email %} &bull; {{ society_settings.contact_email }}{% endif %}{% endif %}.
             </div>
             <div style="text-align: right; font-size: 0.75rem; font-weight: 700; color: #64748b;">
                 SocietyConnect Billing

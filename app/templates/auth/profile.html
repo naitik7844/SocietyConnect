@@ -1,0 +1,67 @@
+{% extends 'layouts/dashboard_base.html' %}
+
+{% block title %}My Profile | SocietyConnect{% endblock %}
+
+{% block content %}
+<div class="sc-page-head">
+    <div>
+        <h1>My Profile</h1>
+        <p>Keep your contact details up to date so the society office can reach you about bills and complaints.</p>
+    </div>
+    <div class="sc-actions">
+        <a href="{{ url_for('auth.change_password') }}" class="btn btn-secondary btn-sm">Change Password</a>
+    </div>
+</div>
+
+<div class="sc-grid-2" style="align-items: start;">
+    <div class="sc-card">
+        <h3 style="margin: 0 0 1rem; font-size: 1.05rem; color: var(--text-primary);">Account</h3>
+        <div style="display: grid; gap: 0.7rem; font-size: 0.9rem;">
+            <div style="display: flex; justify-content: space-between; gap: 1rem;">
+                <span class="sc-muted">Username</span>
+                <strong>{{ current_user.username }}</strong>
+            </div>
+            <div style="display: flex; justify-content: space-between; gap: 1rem;">
+                <span class="sc-muted">Role</span>
+                <strong>{{ current_user.role.name if current_user.role else 'Member' }}</strong>
+            </div>
+            <div style="display: flex; justify-content: space-between; gap: 1rem;">
+                <span class="sc-muted">Account status</span>
+                <span class="sc-pill {% if current_user.status == 'Active' %}sc-pill--done{% else %}sc-pill--pending{% endif %}">{{ current_user.status }}</span>
+            </div>
+            {% if resident and resident.flat %}
+            <div style="display: flex; justify-content: space-between; gap: 1rem;">
+                <span class="sc-muted">Residence</span>
+                <strong>{{ resident.flat.building.name }} &middot; Flat {{ resident.flat.flat_number }} ({{ resident.resident_type }})</strong>
+            </div>
+            {% endif %}
+        </div>
+        {% if current_user.is_admin %}
+        <hr class="sc-divider">
+        <p class="sc-muted" style="margin: 0 0 0.75rem;">Society office shortcuts</p>
+        <div class="sc-actions">
+            <a href="{{ url_for('billing.settings') }}" class="btn btn-outline btn-sm">Society &amp; Payment Settings</a>
+            <a href="{{ url_for('dashboard.exports') }}" class="btn btn-outline btn-sm">Exports &amp; Backup</a>
+        </div>
+        {% endif %}
+    </div>
+
+    <div class="sc-card">
+        <h3 style="margin: 0 0 1rem; font-size: 1.05rem; color: var(--text-primary);">Contact details</h3>
+        <form action="{{ url_for('auth.profile') }}" method="POST">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="form-group">
+                <label class="form-label" for="email">Email address</label>
+                <input type="email" id="email" name="email" class="form-control" value="{{ current_user.email }}" required autocomplete="email">
+                <small class="sc-muted">Used for optional email notifications and password reset.</small>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="phone">Phone number</label>
+                <input type="tel" id="phone" name="phone" class="form-control" value="{{ current_user.phone or '' }}" placeholder="+919876543210" required autocomplete="tel">
+                <small class="sc-muted">Include country code, e.g. +919876543210.</small>
+            </div>
+            <button type="submit" class="btn btn-primary">Save Changes</button>
+        </form>
+    </div>
+</div>
+{% endblock %}

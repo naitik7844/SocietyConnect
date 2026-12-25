@@ -17,6 +17,7 @@
                     <a href="{{ url_for('resident.list_residents') }}" class="btn btn-danger" style="height: 38px; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; padding: 0 1rem; box-sizing: border-box; border-radius: 8px;">Clear</a>
                 {% endif %}
             </form>
+            <a href="{{ url_for('dashboard.export_download', kind='residents') }}" class="btn btn-outline" style="height: 38px; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; text-decoration: none;">Export CSV</a>
             <a href="{{ url_for('resident.add_resident') }}" class="btn btn-primary" style="height: 38px; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;">Add Resident</a>
         </div>
     </div>
@@ -52,8 +53,14 @@
                     </td>
                     <td>{{ resident.emergency_contact or 'N/A' }}</td>
                     <td>
-                        <div style="display: flex; gap: 0.5rem;">
+                        <div style="display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center;">
                             <a href="{{ url_for('resident.edit_resident', resident_id=resident.id) }}" class="btn btn-secondary btn-sm">Edit</a>
+                            {% if resident.user and resident.user.id != current_user.id %}
+                            <form action="{{ url_for('auth.admin_reset_password', user_id=resident.user.id) }}" method="POST" style="display: inline;" data-confirm="Reset the password for {{ resident.user.username }}? A temporary password will be shown to you once.">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="btn btn-outline btn-sm" title="Generate a temporary password for this resident">Reset Password</button>
+                            </form>
+                            {% endif %}
                             <form action="{{ url_for('resident.delete_resident', resident_id=resident.id) }}" method="POST" style="display: inline;" onsubmit="return confirm('Are you sure you want to remove this resident?');">
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                 <button type="submit" class="btn btn-danger btn-sm">Delete</button>

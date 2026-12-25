@@ -58,6 +58,13 @@
                                 <strong>Resolution:</strong> {{ complaint.resolution_notes }}
                             </div>
                         {% endif %}
+                        {% if complaint.comments or complaint.attachments or complaint.satisfaction_rating %}
+                        <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 5px; align-items: center;">
+                            {% if complaint.comments %}<span class="sc-pill sc-pill--muted" style="font-size: 0.68rem;">{{ complaint.comments|length }} comment{{ '' if complaint.comments|length == 1 else 's' }}</span>{% endif %}
+                            {% if complaint.attachments %}<span class="sc-pill sc-pill--muted" style="font-size: 0.68rem;">{{ complaint.attachments|length }} photo{{ '' if complaint.attachments|length == 1 else 's' }}</span>{% endif %}
+                            {% if complaint.satisfaction_rating %}<span style="color: #C69B4B; font-size: 0.82rem; letter-spacing: 1px;" title="Resolution rating">{{ '★' * complaint.satisfaction_rating }}{{ '☆' * (5 - complaint.satisfaction_rating) }}</span>{% endif %}
+                        </div>
+                        {% endif %}
                     </td>
                     <td>
                         <span class="badge badge-secondary" style="font-size: 0.8rem;">{{ complaint.category }}</span>

@@ -1,609 +1,219 @@
-{% extends "layouts/base.html" %}
+{% extends 'layouts/dashboard_base.html' %}
 
 {% block title %}Bill Details - {{ bill.bill_number }} | SocietyConnect{% endblock %}
 
 {% block content %}
-<div class="content-body" style="padding: 24px; max-width: 1100px; margin: 0 auto;">
-    <!-- Breadcrumb & Top Bar -->
-    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
-        <div>
-            <a href="{{ url_for('billing.my_bills') }}" style="color: #64748b; text-decoration: none; font-size: 0.875rem; display: inline-flex; align-items: center; gap: 6px; margin-bottom: 8px;">
-                &larr; Back to My Bills
-            </a>
-            <h1 style="font-size: 1.5rem; font-weight: 800; color: #0f172a; margin: 0;">{{ bill.title }}</h1>
-            <p style="color: #64748b; font-size: 0.875rem; margin: 4px 0 0 0;">
-                Bill #{{ bill.bill_number }} &bull; {{ bill.category.name if bill.category else 'General' }} &bull; Period: {{ bill.billing_period }}
-            </p>
+<div class="sc-page-head">
+    <div>
+        <a href="{{ url_for('billing.my_bills') }}" style="color: var(--text-muted); text-decoration: none; font-size: 0.84rem; display: inline-flex; align-items: center; gap: 6px; margin-bottom: 6px;">
+            &larr; Back to My Bills
+        </a>
+        <h1>{{ bill.title }}</h1>
+        <p>
+            Bill #{{ bill.bill_number }} &bull; {{ bill.category.name if bill.category else 'General' }} &bull;
+            Period: {{ bill.billing_period or 'General' }}
+        </p>
+    </div>
+    <div class="sc-actions">
+        <a href="{{ url_for('billing.printable_bill', bill_id=bill.id) }}" target="_blank" class="btn btn-secondary btn-sm">Print Bill</a>
+        {% if allocation.balance_due > 0 and bill.status != 'Cancelled' %}
+        <a href="{{ url_for('billing.checkout', allocation_id=allocation.id) }}" class="btn btn-primary btn-sm">Pay Now &middot; Payment Wall</a>
+        <a href="{{ url_for('billing.pay_all') }}" class="btn btn-outline btn-sm">Pay All Dues</a>
+        {% endif %}
+        {% set share_text = "Bill: " ~ bill.title ~ " (" ~ bill.bill_number ~ "), Flat " ~ bill.flat.flat_number ~ ". My share " ~ allocation.allocated_amount|inr ~ ", balance due " ~ allocation.balance_due|inr ~ ", due " ~ bill.due_date.strftime('%d %b %Y') ~ ". Pay online: " ~ url_for('billing.checkout', allocation_id=allocation.id, _external=True) %}
+        <a class="sc-wa-btn" href="{{ share_text|wa_share }}" target="_blank" rel="noopener">Share on WhatsApp</a>
+    </div>
+</div>
+
+<!-- Allocation Financial Highlights -->
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 24px;">
+    <div class="sc-card" style="border-left: 4px solid var(--primary-color, #2F4A3A);">
+        <div class="sc-eyebrow">Your Allocated Share</div>
+        <div style="font-size: 1.5rem; font-weight: 800; color: var(--text-primary); margin-top: 6px;">{{ allocation.allocated_amount|inr }}</div>
+        <div class="sc-muted" style="margin-top: 4px;">Responsible as {{ allocation.party_type }}</div>
+    </div>
+    <div class="sc-card" style="border-left: 4px solid {{ '#B5473A' if allocation.late_fee_amount > 0 else '#A7B5A4' }};">
+        <div class="sc-eyebrow">Late Fee Applied</div>
+        <div style="font-size: 1.5rem; font-weight: 800; color: {{ '#B5473A' if allocation.late_fee_amount > 0 else 'var(--text-muted)' }}; margin-top: 6px;">
+            {{ allocation.late_fee_amount|inr }}
         </div>
-        <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
-            <a href="{{ url_for('billing.printable_bill', bill_id=bill.id) }}" target="_blank" class="btn btn-outline-secondary" style="display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: 8px; font-weight: 600; font-size: 0.875rem;">
-                Print Bill
-            </a>
-            {% if allocation.balance_amount > 0 and bill.status != 'Cancelled' %}
-            <a href="{{ url_for('billing.checkout', allocation_id=allocation.id) }}" class="btn btn-primary" style="display: inline-flex; align-items: center; gap: 6px; padding: 8px 18px; border-radius: 8px; font-weight: 700; font-size: 0.875rem; background: #2563eb; color: #fff; text-decoration: none;">
-                💳 Pay Now &middot; Payment Wall
-            </a>
-            <button onclick="openPaymentModal()" class="btn btn-outline-secondary" style="display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 8px; font-weight: 600; font-size: 0.875rem; cursor: pointer;">
-                Offline Slip
-            </button>
-            {% endif %}
+        <div class="sc-muted" style="margin-top: 4px;">Due date: {{ bill.due_date|date_in('%d %b %Y') }}</div>
+    </div>
+    <div class="sc-card" style="border-left: 4px solid #3F7A4A;">
+        <div class="sc-eyebrow">Amount Paid</div>
+        <div style="font-size: 1.5rem; font-weight: 800; color: #2F6B40; margin-top: 6px;">{{ allocation.paid_amount|inr }}</div>
+        <div class="sc-muted" style="margin-top: 4px;">Verified payments</div>
+    </div>
+    <div class="sc-card" style="border-left: 4px solid {{ '#B5473A' if allocation.balance_due > 0 else '#3F7A4A' }};">
+        <div class="sc-eyebrow">Remaining Balance</div>
+        <div style="font-size: 1.5rem; font-weight: 800; color: {{ '#B5473A' if allocation.balance_due > 0 else '#2F6B40' }}; margin-top: 6px;">
+            {{ allocation.balance_due|inr }}
+        </div>
+        <div style="margin-top: 6px;">
+            <span class="sc-pill {% if allocation.status == 'Paid' %}sc-pill--done{% elif allocation.status == 'Partially Paid' %}sc-pill--pending{% elif allocation.status == 'Cancelled' %}sc-pill--muted{% else %}sc-pill--danger{% endif %}">{{ allocation.status }}</span>
         </div>
     </div>
+</div>
 
-    <!-- Allocation Financial Highlights -->
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 24px;">
-        <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 18px;">
-            <div style="font-size: 0.75rem; font-weight: 700; color: #64748b; text-transform: uppercase;">Your Allocated Share</div>
-            <div style="font-size: 1.5rem; font-weight: 800; color: #0f172a; margin-top: 6px;">₹{{ "%.2f"|format(allocation.allocated_amount) }}</div>
-            <div style="font-size: 0.75rem; color: #94a3b8; margin-top: 4px;">Responsible as {{ allocation.party_type }}</div>
-        </div>
-        <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 18px;">
-            <div style="font-size: 0.75rem; font-weight: 700; color: #64748b; text-transform: uppercase;">Late Fee Applied</div>
-            <div style="font-size: 1.5rem; font-weight: 800; color: {{ '#dc2626' if allocation.late_fee_amount > 0 else '#64748b' }}; margin-top: 6px;">
-                ₹{{ "%.2f"|format(allocation.late_fee_amount) }}
-            </div>
-            <div style="font-size: 0.75rem; color: #94a3b8; margin-top: 4px;">Due Date: {{ bill.due_date.strftime('%d %b %Y') }}</div>
-        </div>
-        <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 18px;">
-            <div style="font-size: 0.75rem; font-weight: 700; color: #64748b; text-transform: uppercase;">Amount Paid</div>
-            <div style="font-size: 1.5rem; font-weight: 800; color: #059669; margin-top: 6px;">₹{{ "%.2f"|format(allocation.paid_amount) }}</div>
-            <div style="font-size: 0.75rem; color: #94a3b8; margin-top: 4px;">Verified payments</div>
-        </div>
-        <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 18px;">
-            <div style="font-size: 0.75rem; font-weight: 700; color: #64748b; text-transform: uppercase;">Remaining Balance</div>
-            <div style="font-size: 1.5rem; font-weight: 800; color: {{ '#dc2626' if allocation.balance_amount > 0 else '#059669' }}; margin-top: 6px;">
-                ₹{{ "%.2f"|format(allocation.balance_amount) }}
-            </div>
-            <div style="font-size: 0.75rem; margin-top: 4px;">
-                <span style="display: inline-block; padding: 2px 8px; border-radius: 999px; font-weight: 700; font-size: 0.7rem; background: {{ '#dcfce7; color: #15803d;' if allocation.status == 'Paid' else ('#fef3c7; color: #b45309;' if allocation.status == 'Partially Paid' else '#fee2e2; color: #b91c1c;') }}">
-                    {{ allocation.status }}
-                </span>
-            </div>
-        </div>
-    </div>
-
-    <!-- Bill Details & Meta -->
-    <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 24px; margin-bottom: 24px;">
-        <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px;">
-            <h3 style="font-size: 1rem; font-weight: 700; color: #0f172a; margin-bottom: 14px;">Bill Description & Breakdown</h3>
-            <p style="font-size: 0.875rem; color: #475569; line-height: 1.6; margin-bottom: 16px;">
+<div style="display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 24px; margin-bottom: 24px; align-items: start;" class="sc-alloc-grid">
+    <!-- Bill details & timeline -->
+    <div style="display: flex; flex-direction: column; gap: 24px;">
+        <div class="sc-card">
+            <h3 style="font-size: 1.02rem; font-weight: 700; color: var(--text-primary); margin: 0 0 12px;">Bill Description &amp; Breakdown</h3>
+            <p style="font-size: 0.88rem; color: var(--text-secondary); line-height: 1.6; margin: 0 0 16px;">
                 {{ bill.description or 'No detailed description provided by administration.' }}
             </p>
-            <div style="border-top: 1px solid #f1f5f9; padding-top: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; font-size: 0.85rem;">
-                <div>
-                    <span style="color: #64748b;">Total Bill Amount:</span>
-                    <strong style="color: #0f172a; margin-left: 6px;">₹{{ "%.2f"|format(bill.total_amount) }}</strong>
-                </div>
-                <div>
-                    <span style="color: #64748b;">Assigned To:</span>
-                    <strong style="color: #0f172a; margin-left: 6px;">{{ bill.assigned_to }}</strong>
-                </div>
-                <div>
-                    <span style="color: #64748b;">Issue Date:</span>
-                    <strong style="color: #0f172a; margin-left: 6px;">{{ bill.issue_date.strftime('%d %b %Y') }}</strong>
-                </div>
-                <div>
-                    <span style="color: #64748b;">Due Date:</span>
-                    <strong style="color: #0f172a; margin-left: 6px;">{{ bill.due_date.strftime('%d %b %Y') }}</strong>
-                </div>
+            <div style="border-top: 1px solid var(--border-color, #E3E2DC); padding-top: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; font-size: 0.85rem;">
+                <div><span class="sc-muted">Total Bill Amount:</span> <strong style="color: var(--text-primary); margin-left: 6px;">{{ bill.total_amount|inr }}</strong></div>
+                <div><span class="sc-muted">Assigned To:</span> <strong style="color: var(--text-primary); margin-left: 6px;">{{ bill.assigned_to }}</strong></div>
+                <div><span class="sc-muted">Issue Date:</span> <strong style="color: var(--text-primary); margin-left: 6px;">{{ bill.issue_date|date_in('%d %b %Y') }}</strong></div>
+                <div><span class="sc-muted">Due Date:</span> <strong style="color: var(--text-primary); margin-left: 6px;">{{ bill.due_date|date_in('%d %b %Y') }}</strong></div>
+                {% if bill.flat.block %}
+                <div><span class="sc-muted">Block:</span> <strong style="color: var(--text-primary); margin-left: 6px;">{{ bill.flat.block }}</strong></div>
+                {% endif %}
+                <div><span class="sc-muted">Flat:</span> <strong style="color: var(--text-primary); margin-left: 6px;">{{ bill.flat.flat_number }}</strong></div>
             </div>
 
             {% if bill.attachments %}
-            <div style="margin-top: 18px; border-top: 1px solid #f1f5f9; padding-top: 14px;">
-                <h4 style="font-size: 0.85rem; font-weight: 700; color: #0f172a; margin-bottom: 8px;">Attached Documents</h4>
+            <div style="margin-top: 18px; border-top: 1px solid var(--border-color, #E3E2DC); padding-top: 14px;">
+                <h4 style="font-size: 0.85rem; font-weight: 700; color: var(--text-primary); margin: 0 0 8px;">Attached Documents</h4>
                 {% for att in bill.attachments %}
-                <a href="{{ url_for('uploaded_file', filename=att.file_path) }}" target="_blank" style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem; color: #2563eb; background: #eff6ff; padding: 4px 10px; border-radius: 6px; text-decoration: none; margin-right: 8px;">
-                    📎 {{ att.original_filename }}
-                </a>
+                <a href="{{ url_for('uploaded_file', filename=att.file_path) }}" target="_blank" rel="noopener" class="sc-attach-chip">{{ att.original_filename }}</a>
                 {% endfor %}
             </div>
             {% endif %}
         </div>
 
-        <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px;">
-            <h3 style="font-size: 1rem; font-weight: 700; color: #0f172a; margin-bottom: 14px;">Flat Information</h3>
-            <div style="font-size: 0.85rem; color: #475569; display: flex; flex-direction: column; gap: 10px;">
-                <div>
-                    <span style="color: #94a3b8; display: block; font-size: 0.75rem; text-transform: uppercase; font-weight: 700;">Flat Number</span>
-                    <span style="font-weight: 600; color: #0f172a;">Flat {{ bill.flat.flat_number }}{% if bill.flat.block %} (Block {{ bill.flat.block }}){% endif %}</span>
-                </div>
-                <div>
-                    <span style="color: #94a3b8; display: block; font-size: 0.75rem; text-transform: uppercase; font-weight: 700;">Building / Society</span>
-                    <span style="font-weight: 600; color: #0f172a;">{{ bill.flat.building.name if (bill.flat and bill.flat.building) else 'SocietyConnect' }}</span>
-                </div>
-                <div>
-                    <span style="color: #94a3b8; display: block; font-size: 0.75rem; text-transform: uppercase; font-weight: 700;">Your Role</span>
-                    <span style="font-weight: 600; color: #0f172a;">{{ allocation.party_type }}</span>
-                </div>
-            </div>
+        <div class="sc-card">
+            <h3 style="font-size: 1.02rem; font-weight: 700; color: var(--text-primary); margin: 0 0 16px;">Payment Status Timeline</h3>
+            {% if timeline %}
+            <ol class="sc-timeline">
+                {% for event in timeline %}
+                <li class="sc-timeline__item sc-timeline__item--{{ event.tone or 'done' }}">
+                    <span class="sc-timeline__dot" aria-hidden="true"></span>
+                    <div>
+                        <strong class="sc-timeline__title">{{ event.title }}</strong>
+                        <span class="sc-timeline__date">{{ event.date|date_in('%d %b %Y, %I:%M %p') if event.date else '' }}</span>
+                        <p class="sc-timeline__detail">{{ event.detail }}</p>
+                    </div>
+                </li>
+                {% endfor %}
+            </ol>
+            {% else %}
+            <p class="sc-muted" style="margin: 0;">No status updates yet.</p>
+            {% endif %}
         </div>
     </div>
 
-    <!-- Payments Submitted Table -->
-    <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px;">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
-            <h3 style="font-size: 1rem; font-weight: 700; color: #0f172a; margin: 0;">Payment History for this Allocation</h3>
-            {% if allocation.balance_amount > 0 and bill.status != 'Cancelled' %}
-            <div style="display: flex; gap: 8px;">
-                <a href="{{ url_for('billing.checkout', allocation_id=allocation.id) }}" style="font-size: 0.8rem; font-weight: 700; background: #2563eb; color: #fff; padding: 6px 14px; border-radius: 6px; text-decoration: none;">
-                    💳 Open Payment Wall
-                </a>
-                <button onclick="openPaymentModal()" style="font-size: 0.8rem; font-weight: 700; background: #eff6ff; color: #2563eb; border: 1px solid #bfdbfe; padding: 6px 14px; border-radius: 6px; cursor: pointer;">
-                    + Offline Slip
-                </button>
+    <!-- Side: flat info + UPI QR -->
+    <div style="display: flex; flex-direction: column; gap: 24px;">
+        <div class="sc-card">
+            <h3 style="font-size: 1.02rem; font-weight: 700; color: var(--text-primary); margin: 0 0 14px;">Flat Information</h3>
+            <div style="font-size: 0.85rem; color: var(--text-secondary); display: flex; flex-direction: column; gap: 10px;">
+                <div>
+                    <span class="sc-eyebrow" style="display: block;">Flat Number</span>
+                    <span style="font-weight: 600; color: var(--text-primary);">Flat {{ bill.flat.flat_number }}{% if bill.flat.block %} (Block {{ bill.flat.block }}){% endif %}</span>
+                </div>
+                <div>
+                    <span class="sc-eyebrow" style="display: block;">Building / Society</span>
+                    <span style="font-weight: 600; color: var(--text-primary);">{{ bill.flat.building.name if (bill.flat and bill.flat.building) else society_settings.society_name }}</span>
+                </div>
+                <div>
+                    <span class="sc-eyebrow" style="display: block;">Your Role</span>
+                    <span style="font-weight: 600; color: var(--text-primary);">{{ allocation.party_type }}</span>
+                </div>
             </div>
-            {% endif %}
         </div>
 
-        {% if allocation.payments %}
-        <div style="overflow-x: auto;">
-            <table style="width: 100%; border-collapse: collapse; font-size: 0.875rem;">
-                <thead>
-                    <tr style="border-bottom: 2px solid #f1f5f9; text-align: left; color: #64748b; font-size: 0.75rem; text-transform: uppercase;">
-                        <th style="padding: 10px 12px;">Payment ID</th>
-                        <th style="padding: 10px 12px;">Amount</th>
-                        <th style="padding: 10px 12px;">Method</th>
-                        <th style="padding: 10px 12px;">Reference</th>
-                        <th style="padding: 10px 12px;">Submitted On</th>
-                        <th style="padding: 10px 12px;">Status</th>
-                        <th style="padding: 10px 12px; text-align: right;">Action</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for p in allocation.payments %}
-                    <tr style="border-bottom: 1px solid #f1f5f9;">
-                        <td style="padding: 12px; font-family: monospace; font-size: 0.8rem;">#{{ p.id }}</td>
-                        <td style="padding: 12px; font-weight: 700; color: #0f172a;">₹{{ "%.2f"|format(p.amount) }}</td>
-                        <td style="padding: 12px;">{{ p.payment_method }}</td>
-                        <td style="padding: 12px; font-family: monospace; font-size: 0.8rem;">{{ p.transaction_reference or '-' }}</td>
-                        <td style="padding: 12px; color: #64748b;">{{ p.payment_date.strftime('%d %b %Y, %I:%M %p') }}</td>
-                        <td style="padding: 12px;">
-                            <span style="display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; background: {{ '#dcfce7; color: #15803d;' if p.is_successful else ('#fef3c7; color: #b45309;' if p.status in ('Pending Verification', 'Initiated', 'Pending') else ('#ffedd5; color: #9a3412;' if p.status == 'Refunded' else '#fee2e2; color: #b91c1c;')) }};">
-                                {{ p.status }}
-                            </span>
-                            {% if p.gateway_payment_id %}
-                            <div style="font-size: 0.7rem; color: #64748b; font-family: monospace; margin-top: 2px;">{{ p.gateway_payment_id }}</div>
-                            {% endif %}
-                        </td>
-                        <td style="padding: 12px; text-align: right;">
-                            {% if p.receipt %}
-                            <a href="{{ url_for('billing.print_receipt', receipt_id=p.receipt.id) }}" target="_blank" style="display: inline-block; padding: 4px 10px; background: #ecfdf5; color: #059669; border-radius: 6px; font-size: 0.75rem; font-weight: 700; text-decoration: none;">
-                                📄 Receipt
-                            </a>
-                            {% else %}
-                            <span style="color: #94a3b8; font-size: 0.8rem;">-</span>
-                            {% endif %}
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-        {% else %}
-        <div style="text-align: center; padding: 32px 16px; color: #94a3b8;">
-            <p style="margin: 0; font-size: 0.875rem;">No payments submitted for this bill yet.</p>
+        {% if allocation.balance_due > 0 and bill.status != 'Cancelled' %}
+        {% set upi_uri = payment_details.upi_id %}
+        <div class="sc-card" style="border-left: 4px solid var(--primary-color, #2F4A3A);">
+            <h3 style="font-size: 1.02rem; font-weight: 700; color: var(--text-primary); margin: 0 0 10px;">Pay this bill</h3>
+            <p class="sc-muted" style="margin: 0 0 12px;">
+                Pay {{ allocation.balance_due|inr }} securely via UPI, card, net banking or record an offline transfer on the Payment Wall. Receipts are issued as soon as the society office verifies your payment.
+            </p>
+            <div style="display: flex; flex-direction: column; gap: 8px;">
+                <a href="{{ url_for('billing.checkout', allocation_id=allocation.id) }}" class="btn btn-primary" style="text-align: center; text-decoration: none;">Open Payment Wall &middot; {{ allocation.balance_due|inr }}</a>
+                <a href="{{ url_for('billing.pay_all') }}" class="btn btn-outline" style="text-align: center; text-decoration: none;">Pay all my dues together</a>
+            </div>
+            <hr class="sc-divider">
+            <div style="font-size: 0.82rem; color: var(--text-secondary); display: grid; gap: 5px;">
+                <div><span class="sc-muted">UPI ID:</span> <strong style="font-family: monospace;">{{ payment_details.upi_id }}</strong></div>
+                <div><span class="sc-muted">Bank:</span> {{ payment_details.bank_name }} &middot; A/C {{ payment_details.account_number }} &middot; IFSC {{ payment_details.ifsc }}</div>
+                <div><span class="sc-muted">Office:</span> {{ payment_details.office_location }} &middot; {{ payment_details.office_hours }}</div>
+            </div>
         </div>
         {% endif %}
     </div>
 </div>
 
-<!-- Payment Submission Modal -->
-<div id="paymentModal" class="modal" style="display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background: rgba(15, 23, 42, 0.6); backdrop-filter: blur(4px); overflow-y: auto; padding: 20px 10px;">
-    <div style="background: #FFFFFF; max-width: 660px; margin: 30px auto; padding: 24px 28px; border-radius: 16px; box-shadow: 0 20px 40px rgba(0,0,0,0.2); border: 1px solid #E2E8F0;">
-        <!-- Modal Header -->
-        <div style="display: flex; justify-content: space-between; align-items: flex-start; padding-bottom: 16px; border-bottom: 1px solid #F1F5F9;">
-            <div>
-                <h3 style="margin: 0; color: #0F172A; font-size: 1.3rem; font-weight: 800;">Submit Bill Payment</h3>
-                <span style="font-size: 0.85rem; color: #64748B; margin-top: 4px; display: block;">{{ bill.title }} &bull; Bill #{{ bill.bill_number }}</span>
-            </div>
-            <button type="button" onclick="closePaymentModal()" style="background: #F1F5F9; border: none; font-size: 1.25rem; width: 34px; height: 34px; border-radius: 50%; cursor: pointer; color: #64748B; display: flex; align-items: center; justify-content: center;">&times;</button>
-        </div>
-
-        <!-- Bill Balance Hero Card -->
-        <div style="background: linear-gradient(135deg, #F8FAFC 0%, #EEF2F6 100%); padding: 14px 18px; border-radius: 12px; margin: 18px 0; display: flex; justify-content: space-between; align-items: center; border: 1px solid #E2E8F0;">
-            <div>
-                <span style="font-size: 0.75rem; font-weight: 700; text-transform: uppercase; color: #64748B; letter-spacing: 0.05em;">Total Balance Due</span>
-                <div style="font-size: 1.4rem; font-weight: 800; color: #0F172A; font-family: 'JetBrains Mono', monospace; margin-top: 2px;">₹{{ "%.2f"|format(allocation.balance_amount) }}</div>
-            </div>
-            <div style="text-align: right;">
-                <label style="font-size: 0.75rem; font-weight: 700; text-transform: uppercase; color: #64748B; letter-spacing: 0.05em; display: block; margin-bottom: 4px;">Amount to Pay (₹)</label>
-                <input type="number" step="0.01" min="1" max="{{ allocation.balance_amount }}" name="amount_display" id="alloc_pay_amount_display" value="{{ '%.2f'|format(allocation.balance_amount) }}" oninput="syncAllocAmount(this.value)" style="width: 140px; padding: 6px 10px; border: 1px solid #CBD5E1; border-radius: 8px; font-weight: 800; font-size: 1.1rem; text-align: right; color: #059669; font-family: 'JetBrains Mono', monospace;" required>
-            </div>
-        </div>
-
-        <form id="allocPaymentForm" method="POST" action="{{ url_for('billing.submit_allocation_payment', allocation_id=allocation.id) }}" enctype="multipart/form-data">
-<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() if csrf_token else '' }}">
-            <input type="hidden" name="amount" id="alloc_pay_amount" value="{{ '%.2f'|format(allocation.balance_amount) }}">
-            <input type="hidden" name="payment_method" id="alloc_selected_payment_method" value="UPI">
-
-            <!-- Payment Methods Grid / Tabs -->
-            <label style="font-size: 0.8rem; font-weight: 700; color: #334155; text-transform: uppercase; letter-spacing: 0.05em; display: block; margin-bottom: 10px;">Select Payment Mode</label>
-            <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 20px;">
-                <button type="button" class="alloc-pm-pill active" onclick="selectAllocPaymentMethod('UPI')" data-method="UPI">
-                    <span style="font-size: 1.3rem;">⚡</span>
-                    <span class="pm-title">UPI & QR</span>
-                    <span class="pm-sub">GPay / PhonePe</span>
-                </button>
-                <button type="button" class="alloc-pm-pill" onclick="selectAllocPaymentMethod('Credit Card')" data-method="Credit Card">
-                    <span style="font-size: 1.3rem;">💳</span>
-                    <span class="pm-title">Credit Card</span>
-                    <span class="pm-sub">Visa / Master</span>
-                </button>
-                <button type="button" class="alloc-pm-pill" onclick="selectAllocPaymentMethod('Debit Card')" data-method="Debit Card">
-                    <span style="font-size: 1.3rem;">💳</span>
-                    <span class="pm-title">Debit Card</span>
-                    <span class="pm-sub">ATM / RuPay</span>
-                </button>
-                <button type="button" class="alloc-pm-pill" onclick="selectAllocPaymentMethod('Net Banking')" data-method="Net Banking">
-                    <span style="font-size: 1.3rem;">🏛️</span>
-                    <span class="pm-title">Net Banking</span>
-                    <span class="pm-sub">All Indian Banks</span>
-                </button>
-                <button type="button" class="alloc-pm-pill" onclick="selectAllocPaymentMethod('Bank Transfer')" data-method="Bank Transfer">
-                    <span style="font-size: 1.3rem;">🏦</span>
-                    <span class="pm-title">NEFT / IMPS</span>
-                    <span class="pm-sub">Direct Bank A/C</span>
-                </button>
-                <button type="button" class="alloc-pm-pill" onclick="selectAllocPaymentMethod('Cheque')" data-method="Cheque">
-                    <span style="font-size: 1.3rem;">📝</span>
-                    <span class="pm-title">Cheque / DD</span>
-                    <span class="pm-sub">Drop Box</span>
-                </button>
-                <button type="button" class="alloc-pm-pill" onclick="selectAllocPaymentMethod('Cash')" data-method="Cash">
-                    <span style="font-size: 1.3rem;">💵</span>
-                    <span class="pm-title">Cash</span>
-                    <span class="pm-sub">Office Counter</span>
-                </button>
-                <button type="button" class="alloc-pm-pill" onclick="selectAllocPaymentMethod('Digital Wallet')" data-method="Digital Wallet">
-                    <span style="font-size: 1.3rem;">👛</span>
-                    <span class="pm-title">Wallets</span>
-                    <span class="pm-sub">Paytm / Amazon</span>
-                </button>
-            </div>
-
-            <!-- 1. UPI Method Panel -->
-            <div id="alloc-panel-UPI" class="alloc-pm-panel" style="display: block;">
-                <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; padding: 18px; margin-bottom: 16px;">
-                    <div style="display: flex; gap: 20px; align-items: center; flex-wrap: wrap;">
-                        <div style="background: #FFFFFF; padding: 10px; border-radius: 10px; border: 1px solid #CBD5E1; text-align: center; width: 110px;">
-                            <svg width="90" height="90" viewBox="0 0 100 100" fill="#0F172A">
-                                <path d="M10 10h30v30h-30z M15 15h20v20h-20z M20 20h10v10h-10z M60 10h30v30h-30z M65 15h20v20h-20z M70 20h10v10h-10z M10 60h30v30h-30z M15 65h20v20h-20z M20 70h10v10h-10z M50 15h5v15h-5z M50 40h10v10h-10z M40 50h20v10h-20z M60 60h10v10h-10z M80 60h10v20h-10z M70 80h20v10h-20z M50 70h10v20h-10z"/>
-                            </svg>
-                            <span style="font-size: 0.65rem; color: #64748B; font-weight: 700; display: block; margin-top: 4px;">Scan & Pay</span>
-                        </div>
-                        <div style="flex: 1; min-width: 200px;">
-                            <div style="font-size: 0.75rem; font-weight: 700; color: #64748B; text-transform: uppercase;">Society UPI ID (VPA)</div>
-                            <div style="display: flex; align-items: center; gap: 8px; margin: 6px 0 10px;">
-                                <code style="font-size: 1rem; font-weight: 700; color: #0284C7; background: #E0F2FE; padding: 4px 10px; border-radius: 6px; font-family: monospace;">greenmeadows@icici</code>
-                                <button type="button" onclick="copyAllocText('greenmeadows@icici', this)" style="padding: 4px 10px; background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 6px; font-size: 0.75rem; font-weight: 600; cursor: pointer; color: #334155;">📋 Copy</button>
-                            </div>
-                            <div style="font-size: 0.75rem; color: #64748B;">
-                                Google Pay &bull; PhonePe &bull; Paytm &bull; BHIM &bull; Cred
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
-                    <div>
-                        <label class="form-label" style="font-size: 0.8rem; font-weight: 600;">Your UPI ID (Optional)</label>
-                        <input type="text" name="upi_id" placeholder="e.g. resident@okhdfcbank" class="form-control" style="font-size: 0.85rem; width: 100%; padding: 8px; border: 1px solid #CBD5E1; border-radius: 6px;">
-                    </div>
-                    <div>
-                        <label class="form-label" style="font-size: 0.8rem; font-weight: 700;">UPI UTR / 12-Digit Ref No. <span style="color: #DC2626;">*</span></label>
-                        <input type="text" name="upi_ref" placeholder="e.g. 423456789012" class="form-control" style="font-size: 0.85rem; font-family: monospace; width: 100%; padding: 8px; border: 1px solid #CBD5E1; border-radius: 6px;">
-                    </div>
-                </div>
-            </div>
-
-            <!-- 2. Card Method Panel (Credit & Debit) -->
-            <div id="alloc-panel-Card" class="alloc-pm-panel" style="display: none;">
-                <div style="background: linear-gradient(135deg, #1E293B 0%, #0F172A 100%); color: #FFFFFF; border-radius: 12px; padding: 18px 22px; margin-bottom: 16px;">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
-                        <span id="allocCardTypeLabel" style="font-size: 0.85rem; font-weight: 700; color: #94A3B8;">CREDIT / DEBIT CARD</span>
-                        <span id="allocCardBrandIcon" style="font-size: 1.1rem; font-weight: 800; color: #38BDF8;">CARD</span>
-                    </div>
-                    <div id="allocCardNumPreview" style="font-size: 1.25rem; font-family: 'JetBrains Mono', monospace; letter-spacing: 2px; margin-bottom: 16px; color: #F8FAFC;">
-                        •••• •••• •••• ••••
-                    </div>
-                    <div style="display: flex; justify-content: space-between; font-size: 0.75rem;">
-                        <div>
-                            <span style="color: #94A3B8; text-transform: uppercase; font-size: 0.65rem; display: block;">Card Holder</span>
-                            <span id="allocCardHolderPreview" style="font-weight: 700;">YOUR NAME</span>
-                        </div>
-                        <div>
-                            <span style="color: #94A3B8; text-transform: uppercase; font-size: 0.65rem; display: block;">Expires</span>
-                            <span id="allocCardExpiryPreview" style="font-weight: 700; font-family: monospace;">MM/YY</span>
-                        </div>
-                    </div>
-                </div>
-
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
-                    <div style="grid-column: span 2;">
-                        <label style="display: block; font-size: 0.8rem; font-weight: 700; margin-bottom: 4px;">Name on Card <span style="color: #DC2626;">*</span></label>
-                        <input type="text" name="card_holder" id="alloc_card_holder" oninput="updateAllocCardPreview()" placeholder="Full name as printed on card" style="width: 100%; padding: 8px; border: 1px solid #CBD5E1; border-radius: 6px; box-sizing: border-box;">
-                    </div>
-                    <div style="grid-column: span 2;">
-                        <label style="display: block; font-size: 0.8rem; font-weight: 700; margin-bottom: 4px;">Card Number <span style="color: #DC2626;">*</span></label>
-                        <input type="text" name="card_number" id="alloc_card_number" maxlength="19" oninput="formatAllocCardNumber(this)" placeholder="4532 •••• •••• ••••" style="width: 100%; padding: 8px; border: 1px solid #CBD5E1; border-radius: 6px; font-family: monospace; box-sizing: border-box;">
-                    </div>
-                    <div>
-                        <label style="display: block; font-size: 0.8rem; font-weight: 700; margin-bottom: 4px;">Expiry Date (MM/YY) <span style="color: #DC2626;">*</span></label>
-                        <input type="text" name="card_expiry" id="alloc_card_expiry" maxlength="5" oninput="formatAllocCardExpiry(this)" placeholder="MM/YY" style="width: 100%; padding: 8px; border: 1px solid #CBD5E1; border-radius: 6px; font-family: monospace; box-sizing: border-box;">
-                    </div>
-                    <div>
-                        <label style="display: block; font-size: 0.8rem; font-weight: 700; margin-bottom: 4px;">CVV / CVC <span style="color: #DC2626;">*</span></label>
-                        <input type="password" name="card_cvv" maxlength="4" placeholder="•••" style="width: 100%; padding: 8px; border: 1px solid #CBD5E1; border-radius: 6px; font-family: monospace; box-sizing: border-box;">
-                    </div>
-                </div>
-            </div>
-
-            <!-- 3. Net Banking Panel -->
-            <div id="alloc-panel-NetBanking" class="alloc-pm-panel" style="display: none;">
-                <label style="font-size: 0.75rem; font-weight: 700; color: #64748B; text-transform: uppercase; margin-bottom: 8px; display: block;">Popular Banks</label>
-                <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px;">
-                    <button type="button" class="alloc-nb-pill active" onclick="selectAllocBank(this, 'HDFC Bank')">HDFC Bank</button>
-                    <button type="button" class="alloc-nb-pill" onclick="selectAllocBank(this, 'State Bank of India')">State Bank of India</button>
-                    <button type="button" class="alloc-nb-pill" onclick="selectAllocBank(this, 'ICICI Bank')">ICICI Bank</button>
-                    <button type="button" class="alloc-nb-pill" onclick="selectAllocBank(this, 'Axis Bank')">Axis Bank</button>
-                    <button type="button" class="alloc-nb-pill" onclick="selectAllocBank(this, 'Kotak Mahindra')">Kotak Mahindra</button>
-                    <button type="button" class="alloc-nb-pill" onclick="selectAllocBank(this, 'Punjab National Bank')">Punjab National</button>
-                </div>
-                <div style="margin-bottom: 12px;">
-                    <label style="display: block; font-size: 0.8rem; font-weight: 700; margin-bottom: 4px;">Or Select from Other Banks</label>
-                    <select name="bank_name" id="alloc_bank_select" style="width: 100%; padding: 8px; border: 1px solid #CBD5E1; border-radius: 6px;">
-                        <option value="HDFC Bank">HDFC Bank</option>
-                        <option value="State Bank of India">State Bank of India (SBI)</option>
-                        <option value="ICICI Bank">ICICI Bank</option>
-                        <option value="Axis Bank">Axis Bank</option>
-                        <option value="Kotak Mahindra Bank">Kotak Mahindra Bank</option>
-                        <option value="Punjab National Bank">Punjab National Bank</option>
-                        <option value="Bank of Baroda">Bank of Baroda</option>
-                        <option value="Canara Bank">Canara Bank</option>
-                        <option value="Union Bank of India">Union Bank of India</option>
-                        <option value="IndusInd Bank">IndusInd Bank</option>
-                        <option value="Yes Bank">Yes Bank</option>
-                        <option value="Federal Bank">Federal Bank</option>
-                    </select>
-                </div>
-                <div>
-                    <label style="display: block; font-size: 0.8rem; font-weight: 700; margin-bottom: 4px;">Bank Ref / UTR Number <span style="color: #DC2626;">*</span></label>
-                    <input type="text" name="bank_ref" placeholder="e.g. NB784930129" style="width: 100%; padding: 8px; border: 1px solid #CBD5E1; border-radius: 6px; font-family: monospace; box-sizing: border-box;">
-                </div>
-            </div>
-
-            <!-- 4. Bank Transfer Panel -->
-            <div id="alloc-panel-BankTransfer" class="alloc-pm-panel" style="display: none;">
-                <div style="background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 12px; padding: 14px; margin-bottom: 12px; font-size: 0.85rem;">
-                    <div style="font-size: 0.75rem; font-weight: 800; color: #1E293B; text-transform: uppercase; margin-bottom: 8px;">🏛️ Official Society Bank Details</div>
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
-                        <div><span style="color: #64748B; font-size: 0.75rem;">Beneficiary:</span><br><strong>Green Meadows Society</strong></div>
-                        <div><span style="color: #64748B; font-size: 0.75rem;">Bank:</span><br><strong>HDFC Bank</strong></div>
-                        <div><span style="color: #64748B; font-size: 0.75rem;">Account:</span><br><code style="font-weight: 700;">50200098765432</code></div>
-                        <div><span style="color: #64748B; font-size: 0.75rem;">IFSC:</span><br><code style="font-weight: 700;">HDFC0000240</code></div>
-                    </div>
-                </div>
-                <div>
-                    <label style="display: block; font-size: 0.8rem; font-weight: 700; margin-bottom: 4px;">NEFT / IMPS UTR Reference Number <span style="color: #DC2626;">*</span></label>
-                    <input type="text" name="neft_ref" placeholder="e.g. HDFCN26023849102" style="width: 100%; padding: 8px; border: 1px solid #CBD5E1; border-radius: 6px; font-family: monospace; box-sizing: border-box;">
-                </div>
-            </div>
-
-            <!-- 5. Cheque Panel -->
-            <div id="alloc-panel-Cheque" class="alloc-pm-panel" style="display: none;">
-                <div style="background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 8px; padding: 10px; margin-bottom: 12px; font-size: 0.8rem; color: #92400E;">
-                    Please draw cheque in favour of <strong>"Green Meadows Housing Society"</strong> and drop in the Clubhouse box.
-                </div>
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
-                    <div>
-                        <label style="display: block; font-size: 0.8rem; font-weight: 700; margin-bottom: 4px;">Cheque / DD Number <span style="color: #DC2626;">*</span></label>
-                        <input type="text" name="cheque_number" placeholder="e.g. 000124" style="width: 100%; padding: 8px; border: 1px solid #CBD5E1; border-radius: 6px; font-family: monospace; box-sizing: border-box;">
-                    </div>
-                    <div>
-                        <label style="display: block; font-size: 0.8rem; font-weight: 700; margin-bottom: 4px;">Cheque Date <span style="color: #DC2626;">*</span></label>
-                        <input type="date" name="cheque_date" style="width: 100%; padding: 8px; border: 1px solid #CBD5E1; border-radius: 6px; box-sizing: border-box;">
-                    </div>
-                    <div style="grid-column: span 2;">
-                        <label style="display: block; font-size: 0.8rem; font-weight: 700; margin-bottom: 4px;">Issuing Bank & Branch <span style="color: #DC2626;">*</span></label>
-                        <input type="text" name="cheque_bank" placeholder="e.g. State Bank of India, Branch" style="width: 100%; padding: 8px; border: 1px solid #CBD5E1; border-radius: 6px; box-sizing: border-box;">
-                    </div>
-                </div>
-            </div>
-
-            <!-- 6. Cash Panel -->
-            <div id="alloc-panel-Cash" class="alloc-pm-panel" style="display: none;">
-                <div style="background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 10px; padding: 14px; margin-bottom: 12px; font-size: 0.85rem;">
-                    <strong>Office Counter:</strong> Accounts Desk, Clubhouse 1st Floor. Timings: Mon - Sat (9:00 AM - 6:00 PM).
-                </div>
-                <div>
-                    <label style="display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 4px;">Office Cash Slip / Receipt No. (Optional)</label>
-                    <input type="text" name="cash_receipt_no" placeholder="e.g. CASH-REC-2026-089" style="width: 100%; padding: 8px; border: 1px solid #CBD5E1; border-radius: 6px; font-family: monospace; box-sizing: border-box;">
-                </div>
-            </div>
-
-            <!-- 7. Wallet Panel -->
-            <div id="alloc-panel-Wallet" class="alloc-pm-panel" style="display: none;">
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
-                    <div>
-                        <label style="display: block; font-size: 0.8rem; font-weight: 700; margin-bottom: 4px;">Wallet Provider <span style="color: #DC2626;">*</span></label>
-                        <select name="wallet_name" style="width: 100%; padding: 8px; border: 1px solid #CBD5E1; border-radius: 6px; box-sizing: border-box;">
-                            <option value="Amazon Pay">Amazon Pay</option>
-                            <option value="Paytm Wallet">Paytm Wallet</option>
-                            <option value="PhonePe Wallet">PhonePe Wallet</option>
-                            <option value="MobiKwik">MobiKwik</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label style="display: block; font-size: 0.8rem; font-weight: 700; margin-bottom: 4px;">Linked Mobile No. <span style="color: #DC2626;">*</span></label>
-                        <input type="tel" name="wallet_phone" maxlength="10" placeholder="10-digit number" style="width: 100%; padding: 8px; border: 1px solid #CBD5E1; border-radius: 6px; box-sizing: border-box;">
-                    </div>
-                </div>
-            </div>
-
-            <div style="margin-top: 16px; margin-bottom: 12px;">
-                <label style="display: block; font-size: 0.8rem; font-weight: 700; margin-bottom: 4px;">📎 Upload Payment Screenshot / Receipt (Optional)</label>
-                <input type="file" name="payment_proof" accept=".png,.jpg,.jpeg,.gif,.webp,.pdf" style="width: 100%; font-size: 0.85rem;">
-            </div>
-
-            <div style="margin-bottom: 16px;">
-                <label style="display: block; font-size: 0.8rem; font-weight: 700; margin-bottom: 4px;">Notes / Remarks (Optional)</label>
-                <input type="text" name="notes" placeholder="Optional remarks" style="width: 100%; padding: 8px; border: 1px solid #CBD5E1; border-radius: 6px; box-sizing: border-box;">
-            </div>
-
-            <div style="display: flex; gap: 10px; justify-content: flex-end; padding-top: 14px; border-top: 1px solid #F1F5F9;">
-                <button type="button" onclick="closePaymentModal()" style="padding: 9px 18px; border: 1px solid #CBD5E1; border-radius: 8px; background: #FFF; font-weight: 600; cursor: pointer; color: #475569;">Cancel</button>
-                <button type="submit" id="btnAllocSubmit" style="padding: 9px 22px; border: none; border-radius: 8px; background: #059669; color: #FFF; font-weight: 700; cursor: pointer;">
-                    Submit Payment (₹{{ "%.2f"|format(allocation.balance_amount) }})
-                </button>
-            </div>
-        </form>
+<!-- Payments Submitted Table -->
+<div class="sc-card" style="padding: 0; overflow: hidden;">
+    <div style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; padding: 16px 18px; border-bottom: 1px solid var(--border-color, #E3E2DC);">
+        <h3 style="font-size: 1.02rem; font-weight: 700; color: var(--text-primary); margin: 0;">Payment History for this Allocation</h3>
+        {% if allocation.balance_due > 0 and bill.status != 'Cancelled' %}
+        <a href="{{ url_for('billing.checkout', allocation_id=allocation.id) }}" class="btn btn-primary btn-sm" style="text-decoration: none;">Pay Now</a>
+        {% endif %}
     </div>
+
+    {% if allocation.payments %}
+    <div class="table-container" style="border: none; box-shadow: none; margin: 0;">
+        <table class="custom-table">
+            <thead>
+                <tr>
+                    <th>Payment</th>
+                    <th>Amount</th>
+                    <th>Method</th>
+                    <th>Reference</th>
+                    <th>Submitted</th>
+                    <th>Status</th>
+                    <th style="text-align: right;">Receipt</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for p in allocation.payments|sort(attribute='id', reverse=true) %}
+                <tr>
+                    <td style="font-family: monospace; font-size: 0.8rem;">#{{ p.id }}</td>
+                    <td><strong>{{ p.amount|inr }}</strong></td>
+                    <td>{{ p.payment_method }}</td>
+                    <td style="font-family: monospace; font-size: 0.8rem;">{{ p.transaction_reference or '—' }}</td>
+                    <td class="sc-muted">{{ p.payment_date|date_in('%d %b %Y, %I:%M %p') }}</td>
+                    <td>
+                        <span class="sc-pill {% if p.is_successful %}sc-pill--done{% elif p.status in ('Pending Verification', 'Initiated', 'Pending') %}sc-pill--pending{% elif p.status == 'Rejected' %}sc-pill--danger{% else %}sc-pill--muted{% endif %}">{{ p.status }}</span>
+                        {% if p.gateway_payment_id %}<div class="sc-muted" style="font-family: monospace; font-size: 0.7rem; margin-top: 2px;">{{ p.gateway_payment_id }}</div>{% endif %}
+                        {% if p.status == 'Rejected' and p.notes %}<div class="sc-muted" style="font-size: 0.72rem; margin-top: 3px;">{{ p.notes }}</div>{% endif %}
+                    </td>
+                    <td style="text-align: right;">
+                        {% if p.receipt %}
+                        <div style="display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end;">
+                            <a href="{{ url_for('billing.printable_receipt', receipt_id=p.receipt.id) }}" target="_blank" class="btn btn-secondary btn-sm" style="padding: 4px 9px; font-size: 0.77rem; text-decoration: none;">Receipt {{ p.receipt.receipt_number }}</a>
+                            {% set rtext = "Payment receipt " ~ p.receipt.receipt_number ~ " from " ~ society_settings.society_name ~ ": " ~ p.amount|inr ~ " received for " ~ bill.title ~ " via " ~ p.payment_method ~ "." %}
+                            <a class="sc-wa-btn" href="{{ rtext|wa_share }}" target="_blank" rel="noopener" style="padding: 4px 8px; font-size: 0.74rem;">Share</a>
+                        </div>
+                        {% elif p.status == 'Pending Verification' %}
+                        <span class="sc-muted" style="font-size: 0.78rem;">Awaiting admin verification</span>
+                        {% else %}
+                        <span class="sc-muted">—</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div style="text-align: center; padding: 32px 16px;" class="sc-muted">
+        No payments submitted for this bill share yet.
+        {% if allocation.balance_due > 0 and bill.status != 'Cancelled' %}
+        <div style="margin-top: 10px;"><a href="{{ url_for('billing.checkout', allocation_id=allocation.id) }}" class="btn btn-primary btn-sm" style="text-decoration: none;">Make a payment</a></div>
+        {% endif %}
+    </div>
+    {% endif %}
 </div>
 
 <style>
-.alloc-pm-pill {
-    background: #F8FAFC;
-    border: 1px solid #E2E8F0;
-    border-radius: 10px;
-    padding: 10px 6px;
-    text-align: center;
-    cursor: pointer;
-    transition: all 0.2s ease;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 3px;
-}
-.alloc-pm-pill:hover {
-    background: #F1F5F9;
-    border-color: #CBD5E1;
-}
-.alloc-pm-pill.active {
-    background: #ECFDF5;
-    border-color: #10B981;
-    box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.2);
-}
-.alloc-pm-pill .pm-title {
-    font-size: 0.75rem;
-    font-weight: 700;
-    color: #0F172A;
-    line-height: 1.2;
-}
-.alloc-pm-pill.active .pm-title {
-    color: #059669;
-}
-.alloc-pm-pill .pm-sub {
-    font-size: 0.65rem;
-    color: #64748B;
-}
-.alloc-nb-pill {
-    background: #FFFFFF;
-    border: 1px solid #CBD5E1;
-    border-radius: 6px;
-    padding: 6px 10px;
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: #334155;
-    cursor: pointer;
-    transition: all 0.15s;
-    text-align: center;
-}
-.alloc-nb-pill:hover {
-    background: #F8FAFC;
-    border-color: #94A3B8;
-}
-.alloc-nb-pill.active {
-    background: #EFF6FF;
-    border-color: #3B82F6;
-    color: #1D4ED8;
-    font-weight: 700;
+@media (max-width: 900px) {
+    .sc-alloc-grid { grid-template-columns: 1fr !important; }
 }
 </style>
-
-<script>
-function openPaymentModal() {
-    var modal = document.getElementById('paymentModal');
-    if (modal) modal.style.display = 'block';
-    selectAllocPaymentMethod('UPI');
-}
-function closePaymentModal() {
-    var modal = document.getElementById('paymentModal');
-    if (modal) modal.style.display = 'none';
-}
-function syncAllocAmount(val) {
-    document.getElementById('alloc_pay_amount').value = val;
-    var btn = document.getElementById('btnAllocSubmit');
-    if (btn) btn.textContent = "Submit Payment (₹" + (parseFloat(val) || 0).toFixed(2) + ")";
-}
-function selectAllocPaymentMethod(method) {
-    document.getElementById('alloc_selected_payment_method').value = method;
-    document.querySelectorAll('.alloc-pm-pill').forEach(function(pill) {
-        if (pill.getAttribute('data-method') === method) pill.classList.add('active');
-        else pill.classList.remove('active');
-    });
-    document.querySelectorAll('.alloc-pm-panel').forEach(function(p) { p.style.display = 'none'; });
-    if (method === 'UPI') document.getElementById('alloc-panel-UPI').style.display = 'block';
-    else if (method === 'Credit Card' || method === 'Debit Card') {
-        document.getElementById('alloc-panel-Card').style.display = 'block';
-        document.getElementById('allocCardTypeLabel').textContent = method.toUpperCase();
-    } else if (method === 'Net Banking') document.getElementById('alloc-panel-NetBanking').style.display = 'block';
-    else if (method === 'Bank Transfer') document.getElementById('alloc-panel-BankTransfer').style.display = 'block';
-    else if (method === 'Cheque') document.getElementById('alloc-panel-Cheque').style.display = 'block';
-    else if (method === 'Cash') document.getElementById('alloc-panel-Cash').style.display = 'block';
-    else if (method === 'Digital Wallet') document.getElementById('alloc-panel-Wallet').style.display = 'block';
-}
-function copyAllocText(text, btn) {
-    navigator.clipboard.writeText(text).then(function() {
-        var orig = btn.textContent;
-        btn.textContent = "Copied!";
-        btn.style.color = "#059669";
-        setTimeout(function() { btn.textContent = orig; btn.style.color = "#334155"; }, 2000);
-    });
-}
-function formatAllocCardNumber(input) {
-    var val = input.value.replace(/\D/g, '');
-    var formatted = '';
-    for (var i = 0; i < val.length; i++) {
-        if (i > 0 && i % 4 === 0) formatted += ' ';
-        formatted += val[i];
-    }
-    input.value = formatted;
-    var prev = document.getElementById('allocCardNumPreview');
-    if (prev) prev.textContent = formatted.length > 0 ? formatted : '•••• •••• •••• ••••';
-    var brand = document.getElementById('allocCardBrandIcon');
-    if (brand) {
-        if (val.startsWith('4')) { brand.textContent = 'VISA'; brand.style.color = '#38BDF8'; }
-        else if (/^5[1-5]/.test(val)) { brand.textContent = 'MASTERCARD'; brand.style.color = '#F97316'; }
-        else if (/^6(0|5)/.test(val)) { brand.textContent = 'RUPAY'; brand.style.color = '#10B981'; }
-        else if (/^3[47]/.test(val)) { brand.textContent = 'AMEX'; brand.style.color = '#A855F7'; }
-        else { brand.textContent = 'CARD'; brand.style.color = '#94A3B8'; }
-    }
-}
-function formatAllocCardExpiry(input) {
-    var val = input.value.replace(/\D/g, '');
-    input.value = val.length >= 2 ? val.substring(0, 2) + '/' + val.substring(2, 4) : val;
-    var prev = document.getElementById('allocCardExpiryPreview');
-    if (prev) prev.textContent = input.value.length > 0 ? input.value : 'MM/YY';
-}
-function updateAllocCardPreview() {
-    var nameInput = document.getElementById('alloc_card_holder');
-    var prev = document.getElementById('allocCardHolderPreview');
-    if (prev && nameInput) prev.textContent = nameInput.value.length > 0 ? nameInput.value.toUpperCase() : 'YOUR NAME';
-}
-function selectAllocBank(btn, name) {
-    document.querySelectorAll('.alloc-nb-pill').forEach(function(p) { p.classList.remove('active'); });
-    btn.classList.add('active');
-    var select = document.getElementById('alloc_bank_select');
-    if (select) select.value = name;
-}
-window.onclick = function(event) {
-    var modal = document.getElementById('paymentModal');
-    if (event.target == modal) {
-        closePaymentModal();
-    }
-}
-</script>
 {% endblock %}
-

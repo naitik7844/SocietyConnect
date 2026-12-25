@@ -2,47 +2,60 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>{% block title %}Dashboard | SocietyConnect{% endblock %}</title>
-    
+
+    <!-- PWA / favicon -->
+    <link rel="icon" type="image/svg+xml" href="{{ asset_url('favicon.svg') }}">
+    <link rel="alternate icon" href="/favicon.ico">
+    <link rel="apple-touch-icon" href="{{ asset_url('icons/apple-touch-icon.png') }}">
+    <meta name="theme-color" content="#2F4A3A">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="SocietyConnect">
+    <link rel="manifest" href="/manifest.webmanifest">
+
     <!-- CSS Dependencies -->
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/variables.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/global.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/sidebar.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/navbar.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/cards.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/tables.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/buttons.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/forms.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/alerts.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/modal.css') }}">
-    
+    <link rel="stylesheet" href="{{ asset_url('css/variables.css') }}">
+    <link rel="stylesheet" href="{{ asset_url('css/global.css') }}">
+    <link rel="stylesheet" href="{{ asset_url('css/sidebar.css') }}">
+    <link rel="stylesheet" href="{{ asset_url('css/navbar.css') }}">
+    <link rel="stylesheet" href="{{ asset_url('css/cards.css') }}">
+    <link rel="stylesheet" href="{{ asset_url('css/tables.css') }}">
+    <link rel="stylesheet" href="{{ asset_url('css/buttons.css') }}">
+    <link rel="stylesheet" href="{{ asset_url('css/forms.css') }}">
+    <link rel="stylesheet" href="{{ asset_url('css/alerts.css') }}">
+    <link rel="stylesheet" href="{{ asset_url('css/modal.css') }}">
+    <link rel="stylesheet" href="{{ asset_url('css/enhancements.css') }}">
+
     {% block extra_css %}{% endblock %}
 </head>
-<body>
+<body class="has-mobile-nav">
     <div class="bg-ambient"></div>
-    
+
     <div class="dashboard-container">
         <!-- Sidebar -->
         {% include 'layouts/sidebar.html' %}
-        
-        <div style="flex-grow: 1; display: flex; flex-direction: column;">
+
+        <div style="flex-grow: 1; display: flex; flex-direction: column; min-width: 0;">
             <!-- Navbar -->
             {% include 'layouts/navbar.html' %}
-            
+
             <!-- Main Content Container -->
             <main class="main-content">
                 <!-- Flash Messages -->
                 {% include 'layouts/flash_messages.html' %}
-                
+
                 {% block content %}{% endblock %}
             </main>
         </div>
     </div>
 
+    {% include 'layouts/mobile_nav.html' %}
+
     <!-- JS Dependencies -->
-    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
-    <script src="{{ url_for('static', filename='js/sidebar.js') }}"></script>
+    <script src="{{ asset_url('js/app.js') }}"></script>
+    <script src="{{ asset_url('js/sidebar.js') }}"></script>
+    <script src="{{ asset_url('js/enhancements.js') }}"></script>
     {% block extra_js %}{% endblock %}
 </body>
 </html>

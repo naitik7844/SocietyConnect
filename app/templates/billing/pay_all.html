@@ -1,0 +1,181 @@
+{% extends 'layouts/dashboard_base.html' %}
+
+{% block title %}Pay All Dues | SocietyConnect{% endblock %}
+
+{% block content %}
+<div class="sc-page-head">
+    <div>
+        <h1>Pay All Dues</h1>
+        <p>Clear every outstanding bill share in one step. Each bill still gets its own payment entry and receipt once verified.</p>
+    </div>
+    <div class="sc-actions">
+        <a href="{{ url_for('billing.my_bills') }}" class="btn btn-secondary btn-sm">&larr; Back to My Bills</a>
+    </div>
+</div>
+
+<div style="display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 1.5rem; align-items: start;" class="sc-payall-grid">
+    <!-- Left: bill selection + payment form -->
+    <form action="{{ url_for('billing.pay_all') }}" method="POST" enctype="multipart/form-data" class="sc-card" style="margin: 0;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 0.9rem; flex-wrap: wrap;">
+            <h3 style="margin: 0; font-size: 1.05rem; color: var(--text-primary);">1. Select bills to pay</h3>
+            <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 600; color: var(--text-secondary); cursor: pointer;">
+                <input type="checkbox" id="selectAllDues" checked> Select all
+            </label>
+        </div>
+
+        <div style="display: flex; flex-direction: column; gap: 0.6rem; margin-bottom: 1.4rem;">
+            {% for a in allocations %}
+            <label style="display: flex; gap: 12px; align-items: flex-start; padding: 11px 12px; border: 1px solid var(--border-color, #E3E2DC); border-radius: 10px; cursor: pointer; background: #FFFFFF;">
+                <input type="checkbox" name="allocation_ids" value="{{ a.id }}" checked class="due-check" data-amount="{{ '%.2f'|format(a.balance_due) }}" style="margin-top: 3px; width: 17px; height: 17px; accent-color: var(--primary-color, #2F4A3A);">
+                <span style="flex: 1; min-width: 0;">
+                    <strong style="display: block; font-size: 0.92rem; color: var(--text-primary);">{{ a.bill.title }}</strong>
+                    <span class="sc-muted" style="display: block;">
+                        #{{ a.bill.bill_number }} &middot; {{ a.bill.billing_period or 'General' }} &middot;
+                        Due {{ a.bill.due_date.strftime('%d %b %Y') if a.bill.due_date else '—' }}
+                        {% if a.is_overdue %}<span class="sc-pill sc-pill--danger" style="margin-left: 4px;">Overdue</span>{% endif %}
+                    </span>
+                </span>
+                <span style="text-align: right; flex: 0 0 auto;">
+                    <strong style="display: block; font-size: 0.95rem; color: var(--text-primary);">{{ a.balance_due|inr }}</strong>
+                    {% if a.total_late_fees and a.total_late_fees > 0 %}
+                    <span class="sc-muted">incl. {{ a.total_late_fees|inr }} late fee</span>
+                    {% endif %}
+                </span>
+            </label>
+            {% endfor %}
+        </div>
+
+        <h3 style="margin: 0 0 0.9rem; font-size: 1.05rem; color: var(--text-primary);">2. Choose payment method</h3>
+        <div class="form-group">
+            <label class="form-label" for="payment_method">How are you paying?</label>
+            <select name="payment_method" id="payment_method" class="form-control" required>
+                {% for group in ['online', 'offline'] %}
+                <optgroup label="{{ 'Online / card / UPI' if group == 'online' else 'Offline (verified by admin)' }}">
+                    {% for method in payment_methods if method.category == group %}
+                    <option value="{{ method.key }}">{{ method.label }}{% if method.category == 'offline' %} — record &amp; get receipt after admin verification{% endif %}</option>
+                    {% endfor %}
+                </optgroup>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" for="transaction_reference">Reference / UTR / Cheque no. (optional for UPI, recommended for all)</label>
+            <input type="text" name="transaction_reference" id="transaction_reference" class="form-control" placeholder="e.g. 432198765432 or Chq #001234">
+            <small class="sc-muted">Use the same reference for the whole batch so the admin can match your transfer quickly.</small>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" for="notes">Note for the accounts team (optional)</label>
+            <textarea name="notes" id="notes" class="form-control" rows="2" placeholder="e.g. Paying Dec maintenance and water dues together"></textarea>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" for="payment_proof">Payment proof screenshot / PDF (optional)</label>
+            <input type="file" name="payment_proof" id="payment_proof" class="form-control" accept=".png,.jpg,.jpeg,.gif,.webp,.pdf">
+        </div>
+
+        <button type="submit" class="btn btn-primary" style="width: 100%;" id="payAllSubmit">
+            Submit Payment for <span id="payAllCount">{{ allocations|length }}</span> Bill(s) &middot; <span id="payAllTotal">{{ total_due|inr }}</span>
+        </button>
+        <p class="sc-muted" style="margin: 0.6rem 0 0; text-align: center;">
+            Submitting records a pending payment against each selected bill share. Receipts are issued after the admin verifies the transfer.
+        </p>
+    </form>
+
+    <!-- Right: total + UPI QR -->
+    <div style="display: flex; flex-direction: column; gap: 1.25rem;">
+        <div class="sc-card" style="border-left: 4px solid var(--primary-color, #2F4A3A);">
+            <span class="sc-muted" style="text-transform: uppercase; letter-spacing: 0.05em; font-size: 0.7rem; font-weight: 700;">Total outstanding</span>
+            <div style="font-size: 2rem; font-weight: 800; color: var(--primary-color, #2F4A3A); margin: 2px 0 4px;">{{ total_due|inr }}</div>
+            <span class="sc-muted">across {{ allocations|length }} unpaid bill share{{ '' if allocations|length == 1 else 's' }}</span>
+        </div>
+
+        {% if upi_qr %}
+        <div class="sc-card">
+            <h3 style="margin: 0 0 0.8rem; font-size: 1rem; color: var(--text-primary);">Pay the full total via UPI</h3>
+            <figure class="sc-qr-card" style="margin: 0;">
+                <img src="{{ upi_qr }}" alt="UPI QR code for {{ payment_details.society_name }} — {{ total_due|inr }}" width="190" height="190">
+                <figcaption>
+                    Scan with any UPI app to pay <strong>{{ total_due|inr }}</strong> to<br>
+                    <strong>{{ payment_details.upi_id }}</strong>
+                </figcaption>
+            </figure>
+            <div style="display: flex; gap: 8px; margin-top: 0.9rem; flex-wrap: wrap;">
+                <a class="btn btn-primary btn-sm" href="{{ upi_uri }}" style="flex: 1; text-align: center; text-decoration: none;">Open UPI App</a>
+                <button type="button" class="btn btn-secondary btn-sm" onclick='scCopy({{ payment_details.upi_id|tojson }}, this)'>Copy UPI ID</button>
+            </div>
+            <p class="sc-muted" style="margin: 0.7rem 0 0;">
+                The QR is set to the full outstanding amount. Paying a different combination? Use the form on the left and transfer the updated total shown on the submit button.
+            </p>
+        </div>
+        {% endif %}
+
+        <div class="sc-card">
+            <h3 style="margin: 0 0 0.7rem; font-size: 0.95rem; color: var(--text-primary);">Bank transfer details</h3>
+            <div style="display: grid; gap: 6px; font-size: 0.84rem;">
+                <div><span class="sc-muted">Account name:</span> <strong>{{ payment_details.society_name }}</strong></div>
+                <div><span class="sc-muted">Bank:</span> <strong>{{ payment_details.bank_name }}</strong></div>
+                <div><span class="sc-muted">Account no.:</span> <strong>{{ payment_details.account_number }}</strong></div>
+                <div><span class="sc-muted">IFSC:</span> <strong>{{ payment_details.ifsc }}</strong></div>
+                <div><span class="sc-muted">Office:</span> {{ payment_details.office_location }} &middot; {{ payment_details.office_hours }}</div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    var checks = Array.prototype.slice.call(document.querySelectorAll('.due-check'));
+    var selectAll = document.getElementById('selectAllDues');
+    var totalEl = document.getElementById('payAllTotal');
+    var countEl = document.getElementById('payAllCount');
+    var submitBtn = document.getElementById('payAllSubmit');
+
+    function formatINR(value) {
+        var parts = Number(value).toFixed(2).split('.');
+        var whole = parts[0];
+        var last3 = whole.slice(-3);
+        var rest = whole.slice(0, -3);
+        if (rest) {
+            last3 = ',' + last3;
+            rest = rest.replace(/\B(?=(\d{2})+(?!\d))/g, ',');
+        }
+        return '\u20B9' + rest + last3 + '.' + parts[1];
+    }
+
+    function update() {
+        var total = 0;
+        var count = 0;
+        checks.forEach(function (cb) {
+            if (cb.checked) {
+                total += parseFloat(cb.getAttribute('data-amount') || '0');
+                count += 1;
+            }
+        });
+        totalEl.textContent = formatINR(total);
+        countEl.textContent = count;
+        submitBtn.disabled = count === 0;
+        if (selectAll) selectAll.checked = count === checks.length && count > 0;
+    }
+
+    checks.forEach(function (cb) { cb.addEventListener('change', update); });
+    if (selectAll) {
+        selectAll.addEventListener('change', function () {
+            checks.forEach(function (cb) { cb.checked = selectAll.checked; });
+            update();
+        });
+    }
+    update();
+})();
+</script>
+<style>
+@media (max-width: 900px) {
+    .sc-payall-grid { grid-template-columns: 1fr !important; }
+}
+</style>
+{% endblock %}

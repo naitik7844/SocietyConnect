@@ -3,30 +3,47 @@
 {% block title %}Visitor Ledger | SocietyConnect{% endblock %}
 
 {% block content %}
-<div class="table-container">
-    <div class="table-header-row" style="flex-wrap: wrap; gap: 1rem; align-items: center;">
-        <div>
-            <h1 class="table-title">Visitor Ledger</h1>
-            <p style="color: var(--text-secondary); font-size: 0.875rem;">Full list of past and active checked-in visitors</p>
-        </div>
-        <div style="display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap;">
-            <div style="display: inline-flex; background: var(--very-light-sage); padding: 4px; border-radius: 8px; border: 1px solid var(--light-sage); gap: 4px;">
-                <a href="{{ url_for('visitor.list_visitors') }}" class="btn btn-sm {% if not current_status %}btn-primary{% else %}btn-secondary{% endif %}" style="padding: 0.25rem 0.75rem; font-size: 0.8rem; text-decoration: none;">All Visitors</a>
-                <a href="{{ url_for('visitor.list_visitors', status='Checked-In') }}" class="btn btn-sm {% if current_status == 'Checked-In' %}btn-primary{% else %}btn-secondary{% endif %}" style="padding: 0.25rem 0.75rem; font-size: 0.8rem; text-decoration: none;">Active Only</a>
-            </div>
-            <a href="{{ url_for('visitor.add_visitor') }}" class="btn btn-primary" style="height: 34px; display: inline-flex; align-items: center; justify-content: center;">Log Visitor Entry</a>
-        </div>
+<div class="sc-page-head">
+    <div>
+        <h1>Visitor Ledger</h1>
+        <p>Full list of past, expected and checked-in visitors. Search by name, phone, vehicle number, flat or gate pass code.</p>
     </div>
-    
+    <div class="sc-actions">
+        {% if current_user.is_security %}<a href="{{ url_for('dashboard.index') }}" class="btn btn-outline btn-sm">Security Desk</a>{% endif %}
+        <a href="{{ url_for('visitor.add_visitor') }}" class="btn btn-primary btn-sm">+ Log Visitor Entry</a>
+    </div>
+</div>
+
+<form method="GET" action="{{ url_for('visitor.list_visitors') }}" class="sc-card" style="display: flex; gap: 0.65rem; flex-wrap: wrap; align-items: flex-end; margin-bottom: 1.25rem;">
+    {% if current_status %}<input type="hidden" name="status" value="{{ current_status }}">{% endif %}
+    <div style="flex: 1; min-width: 220px;">
+        <label class="form-label" for="q" style="font-size: 0.78rem;">Search visitors</label>
+        <input type="text" id="q" name="q" class="form-control" value="{{ query or '' }}" placeholder="Name, phone, vehicle number, flat, gate pass code">
+    </div>
+    <button type="submit" class="btn btn-primary">Search</button>
+    {% if query %}<a href="{{ url_for('visitor.list_visitors', status=current_status) }}" class="btn btn-secondary">Clear</a>{% endif %}
+</form>
+
+<div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; margin-bottom: 1.25rem;">
+    <a href="{{ url_for('visitor.list_visitors') }}" class="btn btn-sm {% if not current_status %}btn-primary{% else %}btn-secondary{% endif %}" style="padding: 0.3rem 0.85rem; font-size: 0.82rem; text-decoration: none;">All Visitors</a>
+    <a href="{{ url_for('visitor.list_visitors', status='Expected') }}" class="btn btn-sm {% if current_status == 'Expected' %}btn-primary{% else %}btn-secondary{% endif %}" style="padding: 0.3rem 0.85rem; font-size: 0.82rem; text-decoration: none;">
+        Expected {% if expected_count %}<span class="badge badge-info" style="margin-left: 4px;">{{ expected_count }}</span>{% endif %}
+    </a>
+    <a href="{{ url_for('visitor.list_visitors', status='Checked-In') }}" class="btn btn-sm {% if current_status == 'Checked-In' %}btn-primary{% else %}btn-secondary{% endif %}" style="padding: 0.3rem 0.85rem; font-size: 0.82rem; text-decoration: none;">Inside Society</a>
+    <a href="{{ url_for('visitor.list_visitors', status='Checked-Out') }}" class="btn btn-sm {% if current_status == 'Checked-Out' %}btn-primary{% else %}btn-secondary{% endif %}" style="padding: 0.3rem 0.85rem; font-size: 0.82rem; text-decoration: none;">Checked-Out</a>
+</div>
+
+<div class="table-container">
     <table class="custom-table">
         <thead>
             <tr>
                 <th>Visitor Details</th>
                 <th>Destination</th>
                 <th>Purpose</th>
-                <th>In / Out Timestamps</th>
+                <th>Gate Pass / Timings</th>
                 <th>Vehicle</th>
                 <th>Status</th>
+                <th style="text-align: right;">Action</th>
             </tr>
         </thead>
         <tbody>
@@ -39,27 +56,64 @@
                     <td>{{ visitor.flat.building.name }} - {{ visitor.flat.flat_number }}</td>
                     <td>{{ visitor.purpose }}</td>
                     <td>
-                        <div style="font-size: 0.85rem; color: var(--text-primary);">
-                            <strong>In:</strong> {{ visitor.check_in_time.strftime('%Y-%m-%d %H:%M') }}
+                        {% if visitor.gate_pass_code %}
+                        <code style="font-family: monospace; font-weight: 700; font-size: 0.78rem; background: var(--very-light-sage, #EEF4EC); padding: 2px 6px; border-radius: 5px;">{{ visitor.gate_pass_code }}</code>
+                        {% endif %}
+                        {% if visitor.status == 'Expected' %}
+                        <div style="font-size: 0.82rem; color: var(--text-primary); margin-top: 3px;">
+                            <strong>Expected:</strong> {{ visitor.expected_at|date_in('%d %b, %I:%M %p') if visitor.expected_at else 'Today' }}
                         </div>
+                        {% elif visitor.check_in_time %}
+                        <div style="font-size: 0.82rem; color: var(--text-primary); margin-top: 3px;">
+                            <strong>In:</strong> {{ visitor.check_in_time.strftime('%d %b, %H:%M') }}
+                        </div>
+                        {% endif %}
                         {% if visitor.check_out_time %}
-                            <div style="font-size: 0.85rem; color: var(--text-muted);">
-                                <strong>Out:</strong> {{ visitor.check_out_time.strftime('%Y-%m-%d %H:%M') }}
-                            </div>
+                        <div style="font-size: 0.8rem; color: var(--text-muted);">
+                            <strong>Out:</strong> {{ visitor.check_out_time.strftime('%d %b, %H:%M') }}
+                        </div>
                         {% endif %}
                     </td>
-                    <td>{{ visitor.vehicle_number or 'N/A' }}</td>
+                    <td>{{ visitor.vehicle_number or '—' }}</td>
                     <td>
                         {% if visitor.status == 'Checked-In' %}
-                            <span class="badge badge-warning">Checked-In</span>
+                            <span class="sc-pill sc-pill--done">Checked-In</span>
+                        {% elif visitor.status == 'Expected' %}
+                            <span class="sc-pill sc-pill--info">Expected</span>
+                        {% elif visitor.status == 'Cancelled' %}
+                            <span class="sc-pill sc-pill--muted">Cancelled</span>
                         {% else %}
-                            <span class="badge badge-success">Checked-Out</span>
+                            <span class="sc-pill sc-pill--pending">Checked-Out</span>
+                        {% endif %}
+                    </td>
+                    <td style="text-align: right;">
+                        {% if visitor.status == 'Expected' %}
+                        <div style="display: inline-flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end;">
+                            <form action="{{ url_for('visitor.check_in_visitor', visitor_id=visitor.id) }}" method="POST" class="sc-inline-form">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="next" value="{{ request.full_path }}">
+                                <button type="submit" class="btn btn-primary btn-sm" style="padding: 3px 10px; font-size: 0.77rem;">Check In</button>
+                            </form>
+                            <a href="{{ url_for('visitor.gate_pass', visitor_id=visitor.id) }}" class="btn btn-outline btn-sm" style="padding: 3px 9px; font-size: 0.77rem; text-decoration: none;">Pass</a>
+                        </div>
+                        {% elif visitor.status == 'Checked-In' %}
+                        <form action="{{ url_for('visitor.checkout_visitor', visitor_id=visitor.id) }}" method="POST" class="sc-inline-form">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <input type="hidden" name="next" value="{{ request.full_path }}">
+                            <button type="submit" class="btn btn-danger btn-sm" style="padding: 3px 10px; font-size: 0.77rem;">Check-Out</button>
+                        </form>
+                        {% elif visitor.gate_pass_code %}
+                        <a href="{{ url_for('visitor.gate_pass', visitor_id=visitor.id) }}" class="btn btn-outline btn-sm" style="padding: 3px 9px; font-size: 0.77rem; text-decoration: none;">View Pass</a>
+                        {% else %}
+                        <span class="sc-muted">—</span>
                         {% endif %}
                     </td>
                 </tr>
             {% else %}
                 <tr>
-                    <td colspan="6" style="text-align: center; color: var(--text-muted); padding: 2rem 0;">No visitor entries logged.</td>
+                    <td colspan="7" style="text-align: center; color: var(--text-muted); padding: 2rem 0;">
+                        {% if query %}No visitors match "{{ query }}".{% else %}No visitor entries logged.{% endif %}
+                    </td>
                 </tr>
             {% endfor %}
         </tbody>

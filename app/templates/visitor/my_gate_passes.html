@@ -1,0 +1,145 @@
+{% extends 'layouts/dashboard_base.html' %}
+
+{% block title %}My Gate Passes | SocietyConnect{% endblock %}
+
+{% block content %}
+<div class="sc-page-head">
+    <div>
+        <h1>My Gate Passes</h1>
+        <p>Pre-approve guests, deliveries, cabs and domestic help{% if flat %} for Flat {{ flat.flat_number }} ({{ flat.building.name }}){% endif %}. Security sees them instantly and can check them in with one tap.</p>
+    </div>
+    <div class="sc-actions">
+        <a href="{{ url_for('dashboard.index') }}" class="btn btn-secondary btn-sm">&larr; Dashboard</a>
+    </div>
+</div>
+
+{% if not flat %}
+<div class="sc-card sc-empty">
+    <h3>No flat linked yet</h3>
+    <p>Your account is not linked to a flat, so gate passes cannot be created. Please contact the society office.</p>
+</div>
+{% else %}
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 1.5rem; align-items: start;" class="sc-gate-grid">
+    <!-- Create pre-approval -->
+    <form action="{{ url_for('visitor.create_gate_pass') }}" method="POST" class="sc-card" style="margin: 0;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <h3 class="sc-section-title">Pre-approve a visitor</h3>
+        <div class="form-group">
+            <label class="form-label" for="name">Visitor name</label>
+            <input type="text" id="name" name="name" class="form-control" placeholder="e.g. Ramesh (Plumber)" required>
+        </div>
+        <div class="form-group">
+            <label class="form-label" for="phone">Phone number</label>
+            <div class="phone-input-container">
+                <select name="country_code" class="form-control form-select phone-country-code" required>
+                    <option value="+91" selected>+91 (IN)</option>
+                    <option value="+1">+1 (US)</option>
+                    <option value="+44">+44 (UK)</option>
+                    <option value="+971">+971 (AE)</option>
+                    <option value="+61">+61 (AU)</option>
+                    <option value="+65">+65 (SG)</option>
+                </select>
+                <input type="tel" id="phone" name="phone" class="form-control" placeholder="10-digit mobile" pattern="[0-9]{10}" maxlength="10" required>
+            </div>
+        </div>
+        <div class="form-group">
+            <label class="form-label" for="purpose">Purpose of visit</label>
+            <input type="text" id="purpose" name="purpose" class="form-control" placeholder="e.g. Guest, Delivery, Cab, Electrician" list="purposeSuggestions" required>
+            <datalist id="purposeSuggestions">
+                <option value="Guest"></option>
+                <option value="Delivery"></option>
+                <option value="Cab"></option>
+                <option value="Domestic Help"></option>
+                <option value="Service / Repair"></option>
+            </datalist>
+        </div>
+        <div class="form-grid">
+            <div class="form-group">
+                <label class="form-label" for="expected_at">Expected arrival</label>
+                <input type="datetime-local" id="expected_at" name="expected_at" class="form-control" value="{{ today }}T18:00">
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="vehicle_number">Vehicle number (optional)</label>
+                <input type="text" id="vehicle_number" name="vehicle_number" class="form-control" placeholder="e.g. KA-01-AB-1234" style="text-transform: uppercase;">
+            </div>
+        </div>
+        <button type="submit" class="btn btn-primary" style="width: 100%;">Create Gate Pass</button>
+        <p class="sc-muted" style="font-size: 0.79rem; margin: 0.7rem 0 0;">
+            You'll get a short code (like <code>GM-AB12CD</code>) to share with your visitor. They can show it at the gate, or security can match them by name/phone from the Expected list.
+        </p>
+    </form>
+
+    <!-- Active gate passes -->
+    <div style="display: flex; flex-direction: column; gap: 1.25rem; min-width: 0;">
+        <div class="sc-card">
+            <h3 class="sc-section-title">Upcoming / expected ({{ expected|length }})</h3>
+            {% for v in expected %}
+            <div style="padding: 12px 0; border-bottom: 1px solid var(--border-color, #E3E2DC); display: flex; flex-wrap: wrap; gap: 0.75rem; justify-content: space-between; align-items: flex-start;">
+                <div style="min-width: 0; flex: 1;">
+                    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                        <strong style="color: var(--text-primary); font-size: 0.95rem;">{{ v.name }}</strong>
+                        <code class="sc-gate-code">{{ v.gate_pass_code }}</code>
+                    </div>
+                    <span class="sc-muted" style="display: block; font-size: 0.82rem; margin-top: 3px;">
+                        {{ v.purpose }} &bull; {{ v.phone }}{% if v.vehicle_number %} &bull; {{ v.vehicle_number }}{% endif %}
+                    </span>
+                    <span class="sc-muted" style="display: block; font-size: 0.8rem;">
+                        Expected: <strong>{{ v.expected_at|date_in('%d %b %Y, %I:%M %p') if v.expected_at else 'Today' }}</strong>
+                    </span>
+                </div>
+                <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center;">
+                    <a href="{{ url_for('visitor.gate_pass', visitor_id=v.id) }}" class="btn btn-secondary btn-sm" style="text-decoration: none;">View Pass</a>
+                    <form action="{{ url_for('visitor.cancel_gate_pass', visitor_id=v.id) }}" method="POST" class="sc-inline-form" data-confirm="Cancel this gate pass? Security will no longer see this visitor as expected.">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="btn btn-outline btn-sm">Cancel</button>
+                    </form>
+                </div>
+            </div>
+            {% else %}
+            <p class="sc-muted" style="margin: 0;">No expected visitors. Create a gate pass on the left and it will show up here and on the security desk.</p>
+            {% endfor %}
+        </div>
+
+        <div class="sc-card">
+            <h3 class="sc-section-title">Past gate passes</h3>
+            {% for v in history %}
+            <div style="padding: 10px 0; border-bottom: 1px solid var(--border-color, #E3E2DC); display: flex; justify-content: space-between; gap: 0.75rem; align-items: center; flex-wrap: wrap;">
+                <div>
+                    <strong style="font-size: 0.9rem; color: var(--text-primary);">{{ v.name }}</strong>
+                    <span class="sc-muted" style="display: block; font-size: 0.8rem;">
+                        {{ v.purpose }} &bull; {{ v.gate_pass_code or 'No code' }} &bull;
+                        {% if v.status == 'Checked-In' and v.check_in_time %}Entered {{ v.check_in_time.strftime('%d %b, %H:%M') }}
+                        {% elif v.status == 'Checked-Out' and v.check_out_time %}Exited {{ v.check_out_time.strftime('%d %b, %H:%M') }}
+                        {% else %}{{ v.status }}{% endif %}
+                    </span>
+                </div>
+                <div style="display: flex; gap: 6px; align-items: center;">
+                    <span class="sc-pill {% if v.status == 'Checked-In' %}sc-pill--done{% elif v.status == 'Checked-Out' %}sc-pill--muted{% elif v.status == 'Cancelled' %}sc-pill--danger{% else %}sc-pill--info{% endif %}">{{ v.status }}</span>
+                    <a href="{{ url_for('visitor.gate_pass', visitor_id=v.id) }}" class="btn btn-outline btn-sm" style="text-decoration: none;">Pass</a>
+                </div>
+            </div>
+            {% else %}
+            <p class="sc-muted" style="margin: 0;">No past gate passes yet.</p>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<style>
+.sc-gate-code {
+    font-family: monospace;
+    font-weight: 800;
+    font-size: 0.82rem;
+    letter-spacing: 0.04em;
+    color: var(--primary-color, #2F4A3A);
+    background: var(--very-light-sage, #EEF4EC);
+    border: 1px dashed var(--primary-color, #2F4A3A);
+    padding: 2px 7px;
+    border-radius: 6px;
+}
+@media (max-width: 900px) {
+    .sc-gate-grid { grid-template-columns: 1fr !important; }
+}
+</style>
+{% endblock %}

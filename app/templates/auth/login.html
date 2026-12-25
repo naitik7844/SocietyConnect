@@ -3,7 +3,7 @@
 {% block title %}Login | SocietyConnect{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css') }}">
+<link rel="stylesheet" href="{{ asset_url('css/auth.css') }}">
 {% endblock %}
 
 {% block content %}
@@ -17,22 +17,25 @@
             <h2 class="auth-title">Welcome Back</h2>
             <p class="auth-subtitle">Login to your residential portal</p>
         </div>
-        
+
         <!-- Flash messages inside card -->
         {% include 'layouts/flash_messages.html' %}
 
-        <form action="{{ url_for('auth.login') }}" method="POST">
-<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <form action="{{ url_for('auth.login') }}" method="POST" id="loginForm">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <div class="form-group">
                 <label for="username" class="form-label">Username</label>
-                <input type="text" id="username" name="username" class="form-control" placeholder="Enter username" required autocomplete="username">
+                <input type="text" id="username" name="username" class="form-control" placeholder="Enter username" required autocomplete="username" value="{{ request.form.get('username', '') }}">
             </div>
-            
+
             <div class="form-group">
-                <label for="password" class="form-label">Password</label>
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.4rem;">
+                    <label for="password" class="form-label" style="margin-bottom: 0;">Password</label>
+                    <a href="{{ url_for('auth.forgot_password') }}" style="font-size: 0.8rem; font-weight: 600; color: var(--link-color); text-decoration: none;">Forgot password?</a>
+                </div>
                 <div class="password-container">
-                    <input type="password" id="password" name="password" class="form-control" placeholder="Enter password" required autocomplete="current-password">
-                    <button type="button" class="password-toggle" onclick="togglePasswordVisibility('password', this)">
+                    <input type="password" id="password" name="password" class="form-control" placeholder="Enter password" required autocomplete="current-password" style="padding-right: 2.6rem;">
+                    <button type="button" class="password-toggle" onclick="togglePasswordVisibility('password', this)" aria-label="Show password">
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
@@ -40,10 +43,24 @@
                     </button>
                 </div>
             </div>
-            
+
             <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 1rem;">Login</button>
         </form>
-        
+
+        {% if demo_accounts %}
+        <div class="sc-demo-box">
+            <div class="sc-demo-box__label">Demo accounts &mdash; tap to fill</div>
+            <div class="sc-demo-grid">
+                {% for account in demo_accounts %}
+                <button type="button" class="sc-demo-btn" data-demo-user="{{ account.username }}" data-demo-pass="{{ account.password }}" title="{{ account.hint }}">
+                    {{ account.label }}
+                    <small>{{ account.username }}</small>
+                </button>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+
         <div class="auth-footer">
             <span>New resident?</span>
             <a href="{{ url_for('auth.register') }}">Register Here</a>
@@ -73,5 +90,21 @@ function togglePasswordVisibility(inputId, btn) {
         `;
     }
 }
+
+document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('[data-demo-user]').forEach(function (button) {
+        button.addEventListener('click', function () {
+            var userInput = document.getElementById('username');
+            var passInput = document.getElementById('password');
+            userInput.value = button.getAttribute('data-demo-user');
+            passInput.value = button.getAttribute('data-demo-pass');
+            if (window.scToast) {
+                window.scToast('Filled demo login for ' + userInput.value + ' — press Login to continue.', 'info');
+            }
+            var loginBtn = document.querySelector('#loginForm button[type="submit"]');
+            if (loginBtn) loginBtn.focus();
+        });
+    });
+});
 </script>
 {% endblock %}

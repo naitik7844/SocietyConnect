@@ -3,29 +3,52 @@
 {% block title %}Publish Announcement | SocietyConnect{% endblock %}
 
 {% block content %}
-<div class="table-container" style="max-width: 600px; margin: 0 auto;">
-    <h2 class="table-title" style="margin-bottom: 1.5rem;">Publish Announcement Notice</h2>
-    
-    <form action="{{ url_for('notice.add_notice') }}" method="POST">
-<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<div class="sc-page-head">
+    <div>
+        <a href="{{ url_for('notice.list_notices') }}" style="color: var(--text-muted); text-decoration: none; font-size: 0.84rem; display: inline-flex; align-items: center; gap: 6px; margin-bottom: 6px;">&larr; Back to Notice Board</a>
+        <h1>Publish Announcement</h1>
+        <p>Every active member gets an in-app notification (and an email when email delivery is configured).</p>
+    </div>
+</div>
+
+<div class="sc-card" style="max-width: 720px;">
+    <form action="{{ url_for('notice.add_notice') }}" method="POST" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
         <div class="form-group">
-            <label for="title" class="form-label">Notice Title</label>
-            <input type="text" id="title" name="title" class="form-control" placeholder="e.g. Annual General Meeting (AGM) Scheduling" required>
+            <label for="title" class="form-label">Notice title</label>
+            <input type="text" id="title" name="title" class="form-control" placeholder="e.g. Annual General Meeting (AGM) Scheduling" value="{{ request.form.get('title', '') }}" required maxlength="150">
         </div>
-        
+
+        <div class="form-grid">
+            <div class="form-group">
+                <label for="expiry_date" class="form-label">Expiry date (optional)</label>
+                <input type="date" id="expiry_date" name="expiry_date" class="form-control" value="{{ request.form.get('expiry_date', '') }}">
+                <small class="sc-muted">Expired notices are hidden from residents automatically.</small>
+            </div>
+            <div class="form-group">
+                <label for="attachment" class="form-label">Attachment (optional)</label>
+                <input type="file" id="attachment" name="attachment" class="form-control" accept=".png,.jpg,.jpeg,.gif,.webp,.pdf">
+                <small class="sc-muted">Circular, agenda or photo — PNG, JPG, WEBP, GIF or PDF.</small>
+            </div>
+        </div>
+
         <div class="form-group">
-            <label for="expiry_date" class="form-label">Expiry Date (Optional)</label>
-            <input type="date" id="expiry_date" name="expiry_date" class="form-control">
+            <label for="content" class="form-label">Announcement content</label>
+            <textarea id="content" name="content" class="form-control" rows="8" placeholder="Type the announcement details here..." required>{{ request.form.get('content', '') }}</textarea>
         </div>
-        
+
         <div class="form-group">
-            <label for="content" class="form-label">Announcement Content</label>
-            <textarea id="content" name="content" class="form-control" rows="8" placeholder="Type the announcement details here..." required></textarea>
+            <label style="display: inline-flex; align-items: center; gap: 8px; font-size: 0.9rem; font-weight: 600; color: var(--text-primary); cursor: pointer;">
+                <input type="checkbox" name="is_pinned" value="1" {% if request.form.get('is_pinned') %}checked{% endif %} style="width: 17px; height: 17px; accent-color: var(--primary-color, #2F4A3A);">
+                Pin this notice to the top of the board
+            </label>
+            <small class="sc-muted" style="display: block; margin-left: 25px;">Use for urgent or long-running announcements such as AGM dates or water supply notices.</small>
         </div>
-        
-        <div style="display: flex; gap: 1rem; margin-top: 1.5rem;">
-            <a href="{{ url_for('notice.list_notices') }}" class="btn btn-secondary" style="flex: 1;">Cancel</a>
-            <button type="submit" class="btn btn-primary" style="flex: 1;">Publish Notice</button>
+
+        <div style="display: flex; gap: 1rem; margin-top: 1.25rem; flex-wrap: wrap;">
+            <a href="{{ url_for('notice.list_notices') }}" class="btn btn-secondary" style="flex: 1; min-width: 140px; text-decoration: none; text-align: center;">Cancel</a>
+            <button type="submit" class="btn btn-primary" style="flex: 1; min-width: 160px;">Publish Notice</button>
         </div>
     </form>
 </div>

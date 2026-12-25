@@ -22,6 +22,8 @@ from models.billing import (
     BillingNotification
 )
 from services.razorpay_service import RazorpayService
+from utils.email import send_email
+from utils.formatting import format_inr
 from utils.storage import StorageError, save_upload
 
 logger = logging.getLogger(__name__)
@@ -386,6 +388,23 @@ class BillingService:
                     db.session.add(attach_rec)
 
             db.session.commit()
+
+            # Optional email notification (safe no-op when email is not configured).
+            try:
+                for alloc in allocations_data:
+                    recipient = User.query.get(alloc['user_id'])
+                    if recipient and recipient.email:
+                        send_email(
+                            recipient.email,
+                            f"New bill: {bill.title} ({format_inr(alloc['amount'])})",
+                            f"Hello {recipient.username},\n\nA new bill '{bill.title}' (#{bill.bill_number}) for "
+                            f"{format_inr(alloc['amount'])} has been issued for Flat {flat.flat_number}.\n"
+                            f"Due date: {due_date.strftime('%d %b %Y')}.\n\n"
+                            "Log in to SocietyConnect to view the bill and pay online or at the accounts counter.\n",
+                        )
+            except Exception:
+                logger.exception("Bill email notification failed (non-fatal)")
+
             return bill, None
         except Exception as e:
             db.session.rollback()
@@ -745,6 +764,22 @@ class BillingService:
             db.session.add(notif)
 
             db.session.commit()
+
+            # Optional email receipt notification (safe no-op when unconfigured).
+            try:
+                payer = User.query.get(payment.user_id)
+                if payer and payer.email:
+                    send_email(
+                        payer.email,
+                        f"Payment verified - Receipt #{receipt.receipt_number}",
+                        f"Hello {payer.username},\n\nYour payment of {format_inr(payment.amount_paid)} for "
+                        f"'{bill.title}' (#{bill.bill_number}) has been verified.\n"
+                        f"Official receipt number: {receipt.receipt_number}.\n\n"
+                        "Log in to SocietyConnect to view or print your receipt.\n",
+                    )
+            except Exception:
+                logger.exception("Payment verification email failed (non-fatal)")
+
             return receipt, None
         except Exception as e:
             db.session.rollback()
@@ -1247,6 +1282,73 @@ class BillingService:
             'total_outstanding': round(total_outstanding, 2),
             'overdue_amount': round(overdue_amt, 2)
         }
+
+    # -------------------------------------------------------------------------
+    # 8b. Combined Checkout, Timeline & Bulk Helpers
+    # -------------------------------------------------------------------------
+    @classmethod
+    def get_unpaid_allocations(cls, user_id):
+        """All non-cancelled allocations with a positive balance for a resident."""
+        allocs = BillAllocation.query.join(Bill).filter(
+            BillAllocation.user_id == user_id,
+            BillAllocation.status != 'Cancelled',
+            Bill.status != 'Cancelled',
+        ).order_by(Bill.due_date.asc(), BillAllocation.id.asc()).all()
+        return [a for a in allocs if a.balance_due > 0]
+
+    @classmethod
+    def get_payment_timeline(cls, allocation):
+        """Chronological status timeline shown on the allocation ledger."""
+        bill = allocation.bill
+        events = [{
+            'date': bill.issue_date,
+            'title': 'Bill issued',
+            'detail': f"Bill #{bill.bill_number} · {bill.billing_period or 'General'} · Due {bill.due_date.strftime('%d %b %Y') if bill.due_date else '—'}",
+            'tone': 'done',
+        }]
+        payments = sorted(allocation.payments, key=lambda p: p.payment_date or datetime.min)
+        for p in payments:
+            if p.status == 'Verified':
+                tone, label = 'done', 'Payment verified'
+                detail = f"{format_inr(p.amount_paid)} via {p.payment_method}"
+                if p.receipt:
+                    detail += f" · Receipt #{p.receipt.receipt_number} issued"
+            elif p.status == 'Rejected':
+                tone, label = 'danger', 'Payment rejected'
+                detail = f"{format_inr(p.amount_paid)} via {p.payment_method} · {p.notes or 'Rejected by admin'}"
+            elif p.status in ('Pending Verification', 'Processing', 'Initiated'):
+                tone, label = 'pending', 'Payment submitted — awaiting verification'
+                detail = f"{format_inr(p.amount_paid)} via {p.payment_method}"
+                if p.transaction_reference:
+                    detail += f" · Ref {p.transaction_reference}"
+            else:
+                tone, label = 'muted', f"Payment {p.status}"
+                detail = f"{format_inr(p.amount_paid)} via {p.payment_method}"
+            events.append({'date': p.payment_date, 'title': label, 'detail': detail, 'tone': tone})
+
+        if allocation.status == 'Paid':
+            verified_dates = [p.verified_at for p in payments if p.verified_at]
+            events.append({
+                'date': max(verified_dates) if verified_dates else bill.due_date,
+                'title': 'Allocation fully settled',
+                'detail': 'No balance remaining on this bill share.',
+                'tone': 'done',
+            })
+        elif allocation.is_overdue and allocation.balance_due > 0:
+            events.append({
+                'date': bill.due_date,
+                'title': 'Due date passed',
+                'detail': f"{format_inr(allocation.balance_due)} still outstanding.",
+                'tone': 'danger',
+            })
+        elif allocation.balance_due <= 0:
+            events.append({
+                'date': bill.due_date,
+                'title': 'Allocation settled',
+                'detail': 'No balance remaining on this bill share.',
+                'tone': 'done',
+            })
+        return events
 
     # -------------------------------------------------------------------------
     # 9. CSV Export Generator

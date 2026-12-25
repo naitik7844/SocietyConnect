@@ -3,36 +3,68 @@
 {% block title %}File Complaint | SocietyConnect{% endblock %}
 
 {% block content %}
-<div class="table-container" style="max-width: 500px; margin: 0 auto;">
-    <h2 class="table-title" style="margin-bottom: 1.5rem;">File Complaint Ticket</h2>
-    
-    <form action="{{ url_for('complaint.add_complaint') }}" method="POST">
-<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <div class="form-group">
-            <label for="title" class="form-label">Title / Subject</label>
-            <input type="text" id="title" name="title" class="form-control" placeholder="Brief summary of the issue" required>
-        </div>
-        
-        <div class="form-group">
-            <label for="category" class="form-label">Category</label>
-            <select id="category" name="category" class="form-control form-select" required>
-                <option value="Plumbing">Plumbing</option>
-                <option value="Electrical">Electrical</option>
-                <option value="Security">Security</option>
-                <option value="Cleaning">Cleaning</option>
-                <option value="Other">Other / General</option>
-            </select>
-        </div>
-        
-        <div class="form-group">
-            <label for="description" class="form-label">Description</label>
-            <textarea id="description" name="description" class="form-control" rows="5" placeholder="Explain the problem in detail so the maintenance team can understand it..." required></textarea>
-        </div>
-        
-        <div style="display: flex; gap: 1rem; margin-top: 1.5rem;">
-            <a href="{{ url_for('dashboard.index') }}" class="btn btn-secondary" style="flex: 1;">Cancel</a>
-            <button type="submit" class="btn btn-primary" style="flex: 1;">File Ticket</button>
-        </div>
-    </form>
+<div class="sc-page-head">
+    <div>
+        <a href="{{ url_for('complaint.list_complaints') }}" style="color: var(--text-muted); text-decoration: none; font-size: 0.84rem; display: inline-flex; align-items: center; gap: 6px; margin-bottom: 6px;">&larr; Back to Complaints</a>
+        <h1>File a Complaint</h1>
+        <p>Describe the issue and add a photo if possible. You can chat with the maintenance team on the ticket afterwards.</p>
+    </div>
 </div>
+
+<div style="display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 1.5rem; align-items: start;" class="sc-complaint-new">
+    <div class="sc-card" style="margin: 0;">
+        <form action="{{ url_for('complaint.add_complaint') }}" method="POST" enctype="multipart/form-data">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+            <div class="form-group">
+                <label for="title" class="form-label">Title / subject</label>
+                <input type="text" id="title" name="title" class="form-control" placeholder="e.g. Kitchen tap leaking continuously" value="{{ request.form.get('title', '') }}" required maxlength="150">
+            </div>
+
+            <div class="form-group">
+                <label for="category" class="form-label">Category</label>
+                <select id="category" name="category" class="form-control form-select" required>
+                    <option value="Plumbing" {% if request.form.get('category') == 'Plumbing' %}selected{% endif %}>Plumbing</option>
+                    <option value="Electrical" {% if request.form.get('category') == 'Electrical' %}selected{% endif %}>Electrical</option>
+                    <option value="Security" {% if request.form.get('category') == 'Security' %}selected{% endif %}>Security</option>
+                    <option value="Cleaning" {% if request.form.get('category') == 'Cleaning' %}selected{% endif %}>Cleaning</option>
+                    <option value="Other" {% if request.form.get('category') == 'Other' %}selected{% endif %}>Other / General</option>
+                </select>
+                <small class="sc-muted">Your ticket is routed to staff from the matching department.</small>
+            </div>
+
+            <div class="form-group">
+                <label for="description" class="form-label">Description</label>
+                <textarea id="description" name="description" class="form-control" rows="6" placeholder="Explain the problem, where it is and since when..." required>{{ request.form.get('description', '') }}</textarea>
+            </div>
+
+            <div class="form-group">
+                <label for="photo" class="form-label">Photo (optional)</label>
+                <input type="file" id="photo" name="photo" class="form-control" accept=".png,.jpg,.jpeg,.gif,.webp,.pdf">
+                <small class="sc-muted">A clear photo helps the technician bring the right tools. PNG, JPG, WEBP, GIF or PDF.</small>
+            </div>
+
+            <div style="display: flex; gap: 1rem; margin-top: 1.25rem; flex-wrap: wrap;">
+                <a href="{{ url_for('complaint.list_complaints') }}" class="btn btn-secondary" style="flex: 1; min-width: 140px; text-decoration: none; text-align: center;">Cancel</a>
+                <button type="submit" class="btn btn-primary" style="flex: 1; min-width: 160px;">File Ticket</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="sc-card" style="margin: 0; background: var(--very-light-sage, #EEF4EC);">
+        <h3 class="sc-section-title">What happens next?</h3>
+        <div class="sc-check-list" style="display: grid; gap: 10px;">
+            <div class="sc-check"><span class="sc-check__icon">1</span><span><strong style="display: block; font-size: 0.88rem; color: var(--text-primary);">Ticket is logged</strong><span class="sc-muted" style="font-size: 0.8rem;">The society office is notified immediately.</span></span></div>
+            <div class="sc-check"><span class="sc-check__icon">2</span><span><strong style="display: block; font-size: 0.88rem; color: var(--text-primary);">Staff assigned</strong><span class="sc-muted" style="font-size: 0.8rem;">A matching technician is assigned and you can see their contact details on the ticket.</span></span></div>
+            <div class="sc-check"><span class="sc-check__icon">3</span><span><strong style="display: block; font-size: 0.88rem; color: var(--text-primary);">Track &amp; chat</strong><span class="sc-muted" style="font-size: 0.8rem;">Follow progress, reply to comments and add photos in the ticket thread.</span></span></div>
+            <div class="sc-check"><span class="sc-check__icon">4</span><span><strong style="display: block; font-size: 0.88rem; color: var(--text-primary);">Resolved &amp; rated</strong><span class="sc-muted" style="font-size: 0.8rem;">Confirm the fix, see the resolution proof and rate the service.</span></span></div>
+        </div>
+    </div>
+</div>
+
+<style>
+@media (max-width: 900px) {
+    .sc-complaint-new { grid-template-columns: 1fr !important; }
+}
+</style>
 {% endblock %}

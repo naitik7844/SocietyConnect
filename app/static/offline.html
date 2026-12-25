@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>You're offline | SocietyConnect</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #F6F5F0;
+      color: #252A26;
+      font-family: 'Outfit', 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      padding: 24px;
+    }
+    .card {
+      max-width: 420px;
+      width: 100%;
+      background: #FFFFFF;
+      border: 1px solid #E3E2DC;
+      border-radius: 18px;
+      padding: 36px 28px;
+      text-align: center;
+      box-shadow: 0 10px 30px rgba(37, 42, 38, 0.08);
+    }
+    .logo {
+      width: 56px;
+      height: 56px;
+      margin: 0 auto 18px;
+      border-radius: 16px;
+      background: #2F4A3A;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .logo svg { width: 30px; height: 30px; }
+    h1 { font-size: 1.35rem; margin: 0 0 8px; }
+    p { color: #626862; font-size: 0.95rem; line-height: 1.55; margin: 0 0 22px; }
+    button {
+      background: #2F4A3A;
+      color: #FFFFFF;
+      border: none;
+      border-radius: 10px;
+      padding: 12px 22px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      width: 100%;
+    }
+    button:hover { background: #243B2E; }
+    .hint { margin-top: 14px; font-size: 0.8rem; color: #929892; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="logo" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#F7F3E8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+        <polyline points="9 22 9 12 15 12 15 22"></polyline>
+      </svg>
+    </div>
+    <h1>You're offline</h1>
+    <p>SocietyConnect needs an internet connection to load live bills, visitors and complaints. Check your connection and try again.</p>
+    <button type="button" onclick="window.location.reload()">Try again</button>
+    <div class="hint">Pages you already opened may still be available from your browser history.</div>
+  </div>
+</body>
+</html>

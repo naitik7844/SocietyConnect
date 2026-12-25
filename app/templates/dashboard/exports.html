@@ -1,0 +1,45 @@
+{% extends 'layouts/dashboard_base.html' %}
+
+{% block title %}Exports &amp; Backup | SocietyConnect{% endblock %}
+
+{% block content %}
+<div class="sc-page-head">
+    <div>
+        <h1>Exports &amp; Backup</h1>
+        <p>Download spreadsheet-friendly CSV files for accounts, audits or committee reviews, or take a complete ZIP backup.</p>
+    </div>
+    <div class="sc-actions">
+        <a href="{{ url_for('dashboard.index') }}" class="btn btn-secondary btn-sm">&larr; Back to Dashboard</a>
+    </div>
+</div>
+
+<div class="sc-card" style="border-left: 4px solid var(--primary-color, #2F4A3A); margin-bottom: 1.5rem; display: flex; flex-wrap: wrap; gap: 1rem; justify-content: space-between; align-items: center;">
+    <div>
+        <h3 style="margin: 0 0 3px; font-size: 1.05rem; color: var(--text-primary);">Complete backup archive (ZIP)</h3>
+        <p class="sc-muted" style="margin: 0;">Contains all five CSV exports plus your society profile settings as JSON. Uploaded photos/proofs stay in your configured file storage.</p>
+    </div>
+    <a href="{{ url_for('dashboard.backup_download') }}" class="btn btn-primary">Download ZIP Backup</a>
+</div>
+
+<div class="sc-grid-2">
+    {% for item in export_list %}
+    <div class="sc-card" style="display: flex; flex-direction: column; gap: 0.6rem;">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem;">
+            <div>
+                <h3 style="margin: 0 0 2px; font-size: 1rem; color: var(--text-primary);">{{ item.label }}</h3>
+                <span class="sc-muted" style="font-family: monospace; font-size: 0.76rem;">{{ item.filename }}</span>
+            </div>
+            <span class="sc-pill sc-pill--info">{{ item.count }} row{{ '' if item.count == 1 else 's' }}</span>
+        </div>
+        <p class="sc-muted" style="margin: 0; font-size: 0.86rem; line-height: 1.5;">{{ item.description }}</p>
+        <div>
+            <a href="{{ url_for('dashboard.export_download', kind=item.kind) }}" class="btn btn-secondary btn-sm" style="text-decoration: none;">Download {{ item.label }} CSV</a>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<p class="sc-muted" style="font-size: 0.8rem; margin-top: 1.5rem;">
+    CSV files open directly in Excel, Google Sheets and LibreOffice (UTF-8 with BOM). Exports include personal contact details — store them securely.
+</p>
+{% endblock %}

@@ -141,9 +141,12 @@
 <div class="invoice-box">
     <div class="header-row">
         <div>
-            <div class="brand">SocietyConnect</div>
-            <div style="color: #6B7280; font-size: 0.85rem; margin-top: 4px;">Housing Society Management Portal</div>
-            <div style="color: #6B7280; font-size: 0.85rem;">Official Billing & Assessment Invoice</div>
+            <div class="brand">{{ society_settings.society_name or 'SocietyConnect' }}</div>
+            {% if society_settings.society_address %}<div style="color: #6B7280; font-size: 0.85rem; margin-top: 4px;">{{ society_settings.society_address }}</div>{% endif %}
+            <div style="color: #6B7280; font-size: 0.85rem;">
+                {% if society_settings.contact_phone %}{{ society_settings.contact_phone }} &bull; {% endif %}{{ society_settings.contact_email }}
+            </div>
+            <div style="color: #6B7280; font-size: 0.85rem;">Official Billing &amp; Assessment Invoice</div>
         </div>
         <div class="invoice-title">
             <h2>INVOICE</h2>
@@ -203,7 +206,7 @@
                         <div style="font-size: 0.8rem; color: #6B7280;">{{ bill.description }}</div>
                     {% endif %}
                 </td>
-                <td style="text-align: right; font-weight: 600;">₹{{ "{:,.2f}".format(bill.total_amount) }}</td>
+                <td style="text-align: right; font-weight: 600;">{{ bill.total_amount|inr }}</td>
             </tr>
         </tbody>
     </table>
@@ -228,10 +231,10 @@
                 <tr>
                     <td>{{ a.user.username }}</td>
                     <td>{{ a.recipient_role }}</td>
-                    <td>₹{{ "{:,.2f}".format(a.allocated_amount) }}</td>
-                    <td>₹{{ "{:,.2f}".format(a.total_late_fees) }}</td>
-                    <td>₹{{ "{:,.2f}".format(a.amount_paid) }}</td>
-                    <td style="text-align: right; font-weight: 600;">₹{{ "{:,.2f}".format(a.balance_due) }}</td>
+                    <td>{{ a.allocated_amount|inr }}</td>
+                    <td>{{ a.total_late_fees|inr }}</td>
+                    <td>{{ a.amount_paid|inr }}</td>
+                    <td style="text-align: right; font-weight: 600;">{{ a.balance_due|inr }}</td>
                 </tr>
                 {% endfor %}
             </tbody>
@@ -242,27 +245,35 @@
         <table class="total-table">
             <tr>
                 <td>Original Total:</td>
-                <td style="text-align: right;">₹{{ "{:,.2f}".format(bill.total_amount) }}</td>
+                <td style="text-align: right;">{{ bill.total_amount|inr }}</td>
             </tr>
             {% if bill.total_late_fees > 0 %}
             <tr>
                 <td>Late Payment Charges:</td>
-                <td style="text-align: right; color: #9A542E;">+₹{{ "{:,.2f}".format(bill.total_late_fees) }}</td>
+                <td style="text-align: right; color: #9A542E;">+{{ bill.total_late_fees|inr }}</td>
             </tr>
             {% endif %}
             <tr>
                 <td>Total Verified Paid:</td>
-                <td style="text-align: right; color: #166534;">-₹{{ "{:,.2f}".format(bill.total_paid) }}</td>
+                <td style="text-align: right; color: #166534;">-{{ bill.total_paid|inr }}</td>
             </tr>
             <tr class="grand-total">
                 <td>Net Balance Due:</td>
-                <td style="text-align: right;">₹{{ "{:,.2f}".format(bill.total_outstanding) }}</td>
+                <td style="text-align: right;">{{ bill.total_outstanding|inr }}</td>
             </tr>
         </table>
     </div>
 
+    {% if bill.total_outstanding and bill.total_outstanding > 0 %}
+    <div style="border: 1px dashed #CBD5E1; border-radius: 8px; padding: 12px 16px; margin-bottom: 1.5rem; background: #FBFCFA; font-size: 0.82rem; color: #374151;">
+        <strong style="color: #2F4A3A; display: block; margin-bottom: 4px;">How to pay</strong>
+        <div>Pay online from the resident portal (UPI, card, net banking) or transfer to <strong>{{ society_settings.bank_name }}</strong>, A/C <strong>{{ society_settings.account_number }}</strong>, IFSC <strong>{{ society_settings.ifsc }}</strong>, UPI <strong>{{ society_settings.upi_id }}</strong>.</div>
+        <div style="margin-top: 4px; color: #6B7280;">Office: {{ society_settings.office_location }} &bull; {{ society_settings.office_hours }}</div>
+    </div>
+    {% endif %}
+
     <div style="border-top: 1px solid #E5E7EB; padding-top: 1rem; color: #6B7280; font-size: 0.8rem; text-align: center;">
-        This is a computer-generated invoice from SocietyConnect Housing Society Management System.
+        This is a computer-generated invoice issued by {{ society_settings.society_name or 'SocietyConnect' }} via SocietyConnect Housing Society Management System.
     </div>
 </div>
 

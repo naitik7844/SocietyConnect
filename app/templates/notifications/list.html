@@ -1,0 +1,53 @@
+{% extends 'layouts/dashboard_base.html' %}
+
+{% block title %}Notifications | SocietyConnect{% endblock %}
+
+{% block content %}
+<div class="sc-page-head">
+    <div>
+        <h1>Notifications</h1>
+        <p>Bill updates, payment verifications, visitor arrivals, complaint replies and announcements in one place.</p>
+    </div>
+    <div class="sc-actions">
+        {% if unread_count %}
+        <form action="{{ url_for('notifications.read_all') }}" method="POST" style="margin: 0;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-secondary btn-sm">Mark all as read ({{ unread_count }})</button>
+        </form>
+        {% endif %}
+    </div>
+</div>
+
+{% if items %}
+<div class="sc-card" style="padding: 0; overflow: hidden;">
+    {% for item in items %}
+    <div style="display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-bottom: 1px solid var(--table-border, #E7E6E1); {% if not item.notification.is_read %}background: #F8FBF7;{% endif %}">
+        <span class="sc-notif__dot" style="margin-top: 7px; {% if item.notification.is_read %}background: #D7D9D3;{% endif %}" aria-hidden="true"></span>
+        <div style="flex: 1; min-width: 0;">
+            <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
+                <a href="{{ url_for('notifications.open_notification', notification_id=item.notification.id) }}" style="font-size: 0.94rem; font-weight: 700; color: var(--text-primary); text-decoration: none;">
+                    {{ item.notification.title }}
+                </a>
+                <span class="sc-pill sc-pill--info">{{ item.type }}</span>
+                {% if not item.notification.is_read %}<span class="sc-pill sc-pill--pending">New</span>{% endif %}
+            </div>
+            <p style="margin: 5px 0 6px; font-size: 0.87rem; color: var(--text-secondary); line-height: 1.5;">{{ item.notification.message }}</p>
+            <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
+                <span class="sc-muted">{{ item.notification.created_at|date_in }}</span>
+                <a href="{{ url_for('notifications.open_notification', notification_id=item.notification.id) }}" class="btn btn-outline btn-sm" style="padding: 3px 10px; font-size: 0.76rem;">Open</a>
+            </div>
+        </div>
+        <form action="{{ url_for('notifications.delete_notification', notification_id=item.notification.id) }}" method="POST" style="margin: 0;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="sc-copy-btn" title="Remove notification" aria-label="Remove notification">&times;</button>
+        </form>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="sc-card sc-empty">
+    <h3>No notifications yet</h3>
+    <p>When a bill is issued, a payment is verified, a visitor arrives or someone replies to your complaint, you'll see it here.</p>
+</div>
+{% endif %}
+{% endblock %}

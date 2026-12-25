@@ -16,7 +16,7 @@
 
     {% if bill.paid_amount > 0 %}
     <div style="background: #fffbeb; border: 1px solid #fef3c7; border-radius: 8px; padding: 16px; margin-bottom: 24px; color: #b45309; font-size: 0.875rem;">
-        <strong>Notice:</strong> This bill has already received verified or partial payments (₹{{ "%.2f"|format(bill.paid_amount) }}). Major structural changes cannot be made to an actively paid bill.
+        <strong>Notice:</strong> This bill has already received verified or partial payments ({{ bill.paid_amount|inr }}). Major structural changes cannot be made to an actively paid bill.
     </div>
     {% endif %}
 
@@ -37,7 +37,7 @@
                 </div>
                 <div>
                     <span style="display: block; font-size: 0.75rem; font-weight: 700; color: #64748b; text-transform: uppercase;">Total Amount</span>
-                    <strong style="font-size: 0.95rem; color: #0f172a;">₹{{ "%.2f"|format(bill.total_amount) }}</strong>
+                    <strong style="font-size: 0.95rem; color: #0f172a;">{{ bill.total_amount|inr }}</strong>
                 </div>
             </div>
 

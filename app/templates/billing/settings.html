@@ -1,0 +1,86 @@
+{% extends 'layouts/dashboard_base.html' %}
+
+{% block title %}Society &amp; Payment Settings | SocietyConnect{% endblock %}
+
+{% block content %}
+<div class="sc-page-head">
+    <div>
+        <h1>Society &amp; Payment Settings</h1>
+        <p>These details appear on the Payment Wall, UPI QR codes, bills, receipts and visitor gate passes. Changes apply immediately.</p>
+    </div>
+    <div class="sc-actions">
+        <a href="{{ url_for('billing.admin_bills') }}" class="btn btn-secondary btn-sm">&larr; Back to Bills</a>
+        <a href="{{ url_for('billing.verifications') }}" class="btn btn-outline btn-sm">Verification Queue</a>
+    </div>
+</div>
+
+<form action="{{ url_for('billing.settings') }}" method="POST" class="sc-card" style="max-width: 900px;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <h3 style="margin: 0 0 0.25rem; font-size: 1.05rem; color: var(--text-primary);">Society profile</h3>
+    <p class="sc-muted" style="margin: 0 0 1rem;">Shown to residents on bills, receipts, gate passes and the Payment Wall.</p>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1rem 1.25rem;">
+        <div class="form-group" style="margin: 0;">
+            <label class="form-label" for="society_name">{{ labels.society_name }}</label>
+            <input type="text" id="society_name" name="society_name" class="form-control" value="{{ settings.society_name }}" required>
+        </div>
+        <div class="form-group" style="margin: 0;">
+            <label class="form-label" for="society_address">{{ labels.society_address }}</label>
+            <input type="text" id="society_address" name="society_address" class="form-control" value="{{ settings.society_address }}">
+        </div>
+        <div class="form-group" style="margin: 0;">
+            <label class="form-label" for="contact_email">{{ labels.contact_email }}</label>
+            <input type="email" id="contact_email" name="contact_email" class="form-control" value="{{ settings.contact_email }}">
+        </div>
+        <div class="form-group" style="margin: 0;">
+            <label class="form-label" for="contact_phone">{{ labels.contact_phone }}</label>
+            <input type="text" id="contact_phone" name="contact_phone" class="form-control" value="{{ settings.contact_phone }}">
+        </div>
+    </div>
+
+    <hr class="sc-divider">
+
+    <h3 style="margin: 0 0 0.25rem; font-size: 1.05rem; color: var(--text-primary);">Payment collection details</h3>
+    <p class="sc-muted" style="margin: 0 0 1rem;">Used for UPI QR codes, bank transfer instructions and the offline payment counters.</p>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1rem 1.25rem;">
+        <div class="form-group" style="margin: 0;">
+            <label class="form-label" for="upi_id">{{ labels.upi_id }}</label>
+            <input type="text" id="upi_id" name="upi_id" class="form-control" value="{{ settings.upi_id }}" placeholder="your society@bank" required>
+            <small class="sc-muted">Every payment page offers a scannable UPI QR built from this ID.</small>
+        </div>
+        <div class="form-group" style="margin: 0;">
+            <label class="form-label" for="bank_name">{{ labels.bank_name }}</label>
+            <input type="text" id="bank_name" name="bank_name" class="form-control" value="{{ settings.bank_name }}">
+        </div>
+        <div class="form-group" style="margin: 0;">
+            <label class="form-label" for="account_number">{{ labels.account_number }}</label>
+            <input type="text" id="account_number" name="account_number" class="form-control" value="{{ settings.account_number }}">
+        </div>
+        <div class="form-group" style="margin: 0;">
+            <label class="form-label" for="ifsc">{{ labels.ifsc }}</label>
+            <input type="text" id="ifsc" name="ifsc" class="form-control" value="{{ settings.ifsc }}" style="text-transform: uppercase;">
+        </div>
+        <div class="form-group" style="margin: 0;">
+            <label class="form-label" for="office_location">{{ labels.office_location }}</label>
+            <input type="text" id="office_location" name="office_location" class="form-control" value="{{ settings.office_location }}">
+        </div>
+        <div class="form-group" style="margin: 0;">
+            <label class="form-label" for="office_hours">{{ labels.office_hours }}</label>
+            <input type="text" id="office_hours" name="office_hours" class="form-control" value="{{ settings.office_hours }}">
+        </div>
+    </div>
+
+    <hr class="sc-divider">
+
+    <div style="display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: space-between;">
+        <div style="font-size: 0.82rem; color: var(--text-secondary);">
+            {% if email_enabled %}
+            <span class="sc-pill sc-pill--done">Email notifications active</span> Bill issued, payment verified and complaint resolved emails are being sent.
+            {% else %}
+            <span class="sc-pill sc-pill--muted">Email notifications off</span> Set <code>RESEND_API_KEY</code> (or <code>BREVO_API_KEY</code>) and <code>EMAIL_FROM</code> to switch them on. In-app notifications always work.
+            {% endif %}
+        </div>
+        <button type="submit" class="btn btn-primary">Save Settings</button>
+    </div>
+</form>
+{% endblock %}

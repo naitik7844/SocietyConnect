@@ -63,10 +63,16 @@ CREATE TABLE IF NOT EXISTS visitors (
     check_in_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     check_out_time TIMESTAMP NULL DEFAULT NULL,
     vehicle_number VARCHAR(20),
-    status VARCHAR(50) DEFAULT 'Checked-In', -- Checked-In, Checked-Out
+    status VARCHAR(50) DEFAULT 'Checked-In', -- Expected, Checked-In, Checked-Out, Cancelled
     checked_in_by INT, -- user_id of the Security Guard
+    is_preapproved TINYINT(1) NOT NULL DEFAULT 0,
+    gate_pass_code VARCHAR(20) NULL,
+    expected_at DATETIME NULL,
+    created_by_user_id INT NULL, -- resident who pre-approved this visitor
     FOREIGN KEY (flat_id) REFERENCES flats(id) ON DELETE CASCADE,
-    FOREIGN KEY (checked_in_by) REFERENCES users(id) ON DELETE SET NULL
+    FOREIGN KEY (checked_in_by) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE SET NULL,
+    INDEX idx_visitors_gate_pass_code (gate_pass_code)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 7. Staff table
@@ -101,6 +107,8 @@ CREATE TABLE IF NOT EXISTS complaints (
     resolution_notes TEXT,
     resolved_at TIMESTAMP NULL,
     resolved_by_user_id INT NULL,
+    satisfaction_rating INT NULL, -- 1-5 stars given by the resident after resolution
+    satisfaction_feedback TEXT NULL,
     FOREIGN KEY (flat_id) REFERENCES flats(id) ON DELETE CASCADE,
     FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE CASCADE,
     FOREIGN KEY (assigned_to_staff_id) REFERENCES staff(id) ON DELETE SET NULL,
@@ -159,6 +167,7 @@ CREATE TABLE IF NOT EXISTS notices (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     expiry_date DATE NULL,
     attachment_path VARCHAR(255) NULL,
+    is_pinned TINYINT(1) NOT NULL DEFAULT 0,
     FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -344,8 +353,64 @@ CREATE TABLE IF NOT EXISTS billing_notifications (
     message TEXT NOT NULL,
     notification_type VARCHAR(50) NOT NULL,
     is_read TINYINT(1) NOT NULL DEFAULT 0,
+    link VARCHAR(255) NULL, -- optional in-app deep link shown when the notification is opened
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
     FOREIGN KEY (bill_id) REFERENCES bills(id) ON DELETE CASCADE,
     INDEX idx_bn_user_read (user_id, is_read)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 22. Society Settings table (admin-editable profile & payment details, key/value)
+CREATE TABLE IF NOT EXISTS society_settings (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    `key` VARCHAR(100) NOT NULL UNIQUE,
+    `value` TEXT NULL,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 23. Password Reset Tokens table (stores SHA-256 hash of single-use reset links)
+CREATE TABLE IF NOT EXISTS password_reset_tokens (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    token_hash VARCHAR(64) NOT NULL UNIQUE,
+    expires_at TIMESTAMP NOT NULL,
+    used_at TIMESTAMP NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 24. Notice Reads table (tracks which users have read each announcement)
+CREATE TABLE IF NOT EXISTS notice_reads (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    notice_id INT NOT NULL,
+    user_id INT NOT NULL,
+    read_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_notice_read_user (notice_id, user_id),
+    FOREIGN KEY (notice_id) REFERENCES notices(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 25. Complaint Comments table (two-way conversation thread on a complaint)
+CREATE TABLE IF NOT EXISTS complaint_comments (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    complaint_id INT NOT NULL,
+    user_id INT NULL,
+    message TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (complaint_id) REFERENCES complaints(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 26. Complaint Attachments table (photos and resolution proof)
+CREATE TABLE IF NOT EXISTS complaint_attachments (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    complaint_id INT NOT NULL,
+    file_path VARCHAR(255) NOT NULL,
+    file_name VARCHAR(255) NOT NULL,
+    mime_type VARCHAR(100) NULL,
+    is_resolution_proof TINYINT(1) NOT NULL DEFAULT 0,
+    uploaded_by_user_id INT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (complaint_id) REFERENCES complaints(id) ON DELETE CASCADE,
+    FOREIGN KEY (uploaded_by_user_id) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

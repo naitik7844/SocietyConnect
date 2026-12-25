@@ -88,13 +88,19 @@ def get_payment_methods():
 
 
 def get_payment_details():
-    """Return society collection details used by offline / fallback panels."""
+    """Return society collection details (DB-backed settings, env + defaults fallback)."""
+    from utils.society_settings import get_society_settings
+
+    settings = get_society_settings()
     return {
-        'society_name': os.environ.get('SOCIETY_PAYMENT_NAME', 'Green Meadows Housing Society'),
-        'upi_id': os.environ.get('SOCIETY_UPI_ID', 'greenmeadows@icici'),
-        'bank_name': os.environ.get('SOCIETY_BANK_NAME', 'HDFC Bank, Bengaluru Main'),
-        'account_number': os.environ.get('SOCIETY_BANK_ACCOUNT', '50200098765432'),
-        'ifsc': os.environ.get('SOCIETY_BANK_IFSC', 'HDFC0000240'),
-        'office_location': os.environ.get('SOCIETY_PAYMENT_OFFICE', 'Accounts Counter, Clubhouse 1st Floor'),
-        'office_hours': os.environ.get('SOCIETY_PAYMENT_HOURS', 'Mon - Sat, 9:00 AM - 6:00 PM'),
+        'society_name': settings['society_name'],
+        'upi_id': settings['upi_id'],
+        'bank_name': settings['bank_name'],
+        'account_number': settings['account_number'],
+        'ifsc': settings['ifsc'],
+        'office_location': settings['office_location'],
+        'office_hours': settings['office_hours'],
+        'contact_email': settings.get('contact_email', ''),
+        'contact_phone': settings.get('contact_phone', ''),
+        'society_address': settings.get('society_address', ''),
     }

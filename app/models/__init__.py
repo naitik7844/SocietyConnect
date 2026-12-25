@@ -8,11 +8,15 @@ from models.visitor import Visitor
 from models.staff import Staff
 from models.complaint import Complaint
 from models.complaint_history import ComplaintHistory
+from models.complaint_extra import ComplaintComment, ComplaintAttachment
 from models.maintenance import Maintenance
 from models.payment import Payment
 from models.notice import Notice
+from models.notice_read import NoticeRead
 from models.event import Event
 from models.vehicle import Vehicle
+from models.settings import SocietySetting
+from models.security import PasswordResetToken
 from models.billing import (
     BillCategory,
     Bill,
@@ -35,11 +39,16 @@ __all__ = [
     'Staff',
     'Complaint',
     'ComplaintHistory',
+    'ComplaintComment',
+    'ComplaintAttachment',
     'Maintenance',
     'Payment',
     'Notice',
+    'NoticeRead',
     'Event',
     'Vehicle',
+    'SocietySetting',
+    'PasswordResetToken',
     'BillCategory',
     'Bill',
     'BillAllocation',

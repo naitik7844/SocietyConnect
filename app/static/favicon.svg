@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="SocietyConnect">
+  <rect width="64" height="64" rx="14" fill="#2F4A3A"/>
+  <path d="M32 12 11 30h6.5v21h10.5V38h8v13h10.5V30H54L32 12Z" fill="#F7F3E8"/>
+  <rect x="28.5" y="38" width="7" height="13" fill="#2F4A3A"/>
+  <circle cx="33.5" cy="45" r="1.2" fill="#F7F3E8"/>
+</svg>

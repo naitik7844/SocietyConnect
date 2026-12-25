@@ -3,43 +3,97 @@
 {% block title %}Notice Board | SocietyConnect{% endblock %}
 
 {% block content %}
-<div class="table-container">
-    <div class="table-header-row">
-        <div>
-            <h1 class="table-title">Notice Board</h1>
-            <p style="color: var(--text-secondary); font-size: 0.875rem;">Official society announcements, meetings, and updates</p>
-        </div>
+<div class="sc-page-head">
+    <div>
+        <h1>Notice Board</h1>
+        <p>Official society announcements, meetings, and updates. Pinned notices stay at the top.</p>
+    </div>
+    <div class="sc-actions">
+        {% if unread_notice_count is not defined and notices %}
+            {% if read_ids|length < notices|length %}
+            <form action="{{ url_for('notice.read_all_notices') }}" method="POST" class="sc-inline-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-secondary btn-sm">Mark all as read</button>
+            </form>
+            {% endif %}
+        {% endif %}
         {% if current_user.is_admin %}
-            <a href="{{ url_for('notice.add_notice') }}" class="btn btn-primary">Publish Announcement</a>
+            {% if show_expired %}
+                <a href="{{ url_for('notice.list_notices') }}" class="btn btn-outline btn-sm">Hide expired</a>
+            {% else %}
+                <a href="{{ url_for('notice.list_notices', show='expired') }}" class="btn btn-outline btn-sm">Show expired</a>
+            {% endif %}
+            <a href="{{ url_for('notice.add_notice') }}" class="btn btn-primary btn-sm">Publish Announcement</a>
         {% endif %}
     </div>
-
-    <div style="display: flex; flex-direction: column; gap: 1.5rem; margin-top: 1.5rem;">
-        {% for notice in notices %}
-            <div style="background: var(--card-bg); border: 1px solid var(--border-color); padding: 1.5rem; border-radius: var(--border-radius); box-shadow: var(--box-shadow); position: relative;">
-                <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 0.75rem;">
-                    <h3 style="font-size: 1.25rem; font-weight: 700; color: var(--text-primary);">{{ notice.title }}</h3>
-                    {% if current_user.is_admin %}
-                        <form action="{{ url_for('notice.delete_notice', notice_id=notice.id) }}" method="POST" onsubmit="return confirm('Are you sure you want to delete this announcement?');">
-<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                            <button type="submit" class="btn btn-danger btn-sm" style="padding: 0.25rem 0.5rem;">Remove</button>
-                        </form>
-                    {% endif %}
-                </div>
-                <p style="color: var(--text-primary); line-height: 1.6; font-size: 0.95rem; white-space: pre-wrap; margin-bottom: 1rem;">{{ notice.content }}</p>
-                <div style="display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--text-muted); border-top: 1px solid var(--border-color); padding-top: 0.75rem;">
-                    <span>Posted by: <strong style="color: var(--text-secondary);">{{ notice.creator.username }}</strong></span>
-                    <span>Posted on: {{ notice.created_at.strftime('%Y-%m-%d %H:%M') }}</span>
-                    {% if notice.expiry_date %}
-                        <span style="color: var(--warning); font-weight: 600;">Valid until: {{ notice.expiry_date.strftime('%Y-%m-%d') }}</span>
-                    {% endif %}
-                </div>
-            </div>
-        {% else %}
-            <div style="text-align: center; color: var(--text-muted); padding: 3rem 0; border: 1px dashed var(--border-color); border-radius: var(--border-radius);">
-                No official notices published.
-            </div>
-        {% endfor %}
-    </div>
 </div>
+
+<div style="display: flex; flex-direction: column; gap: 1.25rem;">
+    {% for notice in notices %}
+        {% set is_expired = notice.expiry_date and notice.expiry_date < today %}
+        {% set is_read = notice.id in read_ids %}
+        <article id="notice-{{ notice.id }}" class="sc-card" style="padding: 1.35rem 1.5rem; position: relative; {% if notice.is_pinned %}border-left: 4px solid var(--primary-color, #2F4A3A);{% endif %} {% if not is_read and not current_user.is_admin %}background: #FBFDF9;{% endif %}">
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; margin-bottom: 0.65rem;">
+                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                    <h3 style="font-size: 1.18rem; font-weight: 700; color: var(--text-primary); margin: 0;">{{ notice.title }}</h3>
+                    {% if notice.is_pinned %}<span class="sc-pill sc-pill--info">Pinned</span>{% endif %}
+                    {% if is_expired %}<span class="sc-pill sc-pill--muted">Expired</span>{% endif %}
+                    {% if not is_read and not current_user.is_admin and not is_expired %}<span class="sc-pill sc-pill--pending">New</span>{% endif %}
+                </div>
+                {% if current_user.is_admin %}
+                <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                    <form action="{{ url_for('notice.toggle_pin', notice_id=notice.id) }}" method="POST" class="sc-inline-form">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="btn btn-secondary btn-sm" style="padding: 0.25rem 0.6rem;">{{ 'Unpin' if notice.is_pinned else 'Pin to top' }}</button>
+                    </form>
+                    <form action="{{ url_for('notice.delete_notice', notice_id=notice.id) }}" method="POST" class="sc-inline-form" data-confirm="Are you sure you want to delete this announcement?">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="btn btn-danger btn-sm" style="padding: 0.25rem 0.6rem;">Remove</button>
+                    </form>
+                </div>
+                {% endif %}
+            </div>
+
+            <p style="color: var(--text-primary); line-height: 1.65; font-size: 0.95rem; white-space: pre-wrap; margin: 0 0 1rem;">{{ notice.content }}</p>
+
+            {% if notice.attachment_path %}
+            <div style="margin-bottom: 0.9rem;">
+                {% set ext = notice.attachment_path.lower().rsplit('.', 1)[-1] %}
+                {% if ext in ['png', 'jpg', 'jpeg', 'gif', 'webp'] %}
+                <a href="{{ url_for('uploaded_file', filename=notice.attachment_path) }}" target="_blank" rel="noopener" style="display: inline-block; margin-bottom: 8px;">
+                    <img src="{{ url_for('uploaded_file', filename=notice.attachment_path) }}" alt="Attachment for {{ notice.title }}" style="max-width: 100%; max-height: 260px; border-radius: 10px; border: 1px solid var(--border-color, #E3E2DC); display: block;">
+                </a>
+                {% endif %}
+                <a href="{{ url_for('uploaded_file', filename=notice.attachment_path) }}" target="_blank" rel="noopener" class="sc-attach-chip">
+                    Open attachment{% if ext == 'pdf' %} (PDF){% endif %}
+                </a>
+            </div>
+            {% endif %}
+
+            <div style="display: flex; flex-wrap: wrap; gap: 0.5rem 1.2rem; font-size: 0.8rem; color: var(--text-muted); border-top: 1px solid var(--border-color, #E3E2DC); padding-top: 0.75rem;">
+                <span>Posted by: <strong style="color: var(--text-secondary);">{{ notice.creator.username if notice.creator else 'Admin' }}</strong></span>
+                <span>Posted on: {{ notice.created_at|date_in('%d %b %Y, %I:%M %p') }}</span>
+                {% if notice.expiry_date %}
+                    <span style="color: {{ '#B5473A' if is_expired else 'var(--warning, #A36B18)' }}; font-weight: 600;">
+                        {{ 'Expired on' if is_expired else 'Valid until' }}: {{ notice.expiry_date|date_in('%d %b %Y') }}
+                    </span>
+                {% endif %}
+                {% if not current_user.is_admin and not is_read %}
+                <a href="{{ url_for('notice.read_notice', notice_id=notice.id) }}" style="font-weight: 600; color: var(--primary-color, #2F4A3A);">Mark as read</a>
+                {% endif %}
+            </div>
+        </article>
+    {% else %}
+        <div class="sc-card sc-empty">
+            <h3>No official notices published</h3>
+            <p>{% if show_expired %}There are no notices at all yet.{% else %}Check back soon — announcements from the society office will appear here.{% endif %}</p>
+        </div>
+    {% endfor %}
+</div>
+
+<style>
+article:target {
+    box-shadow: 0 0 0 3px rgba(47, 74, 58, 0.25);
+}
+</style>
 {% endblock %}

@@ -169,6 +169,21 @@ class Config:
     RAZORPAY_KEY_SECRET = os.environ.get('RAZORPAY_KEY_SECRET', '')
     RAZORPAY_WEBHOOK_SECRET = os.environ.get('RAZORPAY_WEBHOOK_SECRET', '')
 
+    # Optional integrations (safe no-ops when keys are absent)
+    RESEND_API_KEY = (os.environ.get('RESEND_API_KEY') or '').strip()
+    BREVO_API_KEY = (os.environ.get('BREVO_API_KEY') or '').strip()
+    EMAIL_FROM = (os.environ.get('EMAIL_FROM') or 'SocietyConnect <onboarding@resend.dev>').strip()
+    SENTRY_DSN = (os.environ.get('SENTRY_DSN') or '').strip()
+
+    # Demo mode powers the one-click demo login helper and password-reset fallback.
+    # Disable explicitly with DEMO_MODE=false on a real deployment.
+    DEMO_MODE = (os.environ.get('DEMO_MODE') or ('true' if IS_SERVERLESS else 'false')).lower() in ('1', 'true', 'yes', 'on')
+    # Optional: set DEMO_ADMIN_PASSWORD to also show a one-click Admin tile on the demo login.
+    DEMO_ADMIN_PASSWORD = (os.environ.get('DEMO_ADMIN_PASSWORD') or '').strip()
+
+    # Cache-busting token appended to static asset URLs (change on releases).
+    ASSET_VERSION = os.environ.get('ASSET_VERSION', '20261225a')
+
 
 class TestConfig(Config):
     TESTING = True
@@ -186,4 +201,9 @@ class TestConfig(Config):
     SUPABASE_URL = ''
     SUPABASE_SERVICE_ROLE_KEY = ''
     SUPABASE_STORAGE_BUCKET = 'societyconnect'
+    DEMO_MODE = False
+    DEMO_ADMIN_PASSWORD = ''
+    RESEND_API_KEY = ''
+    BREVO_API_KEY = ''
+    SENTRY_DSN = ''
 

@@ -1,0 +1,110 @@
+{% extends 'layouts/dashboard_base.html' %}
+
+{% block title %}My Jobs | SocietyConnect{% endblock %}
+
+{% block content %}
+<div class="sc-page-head">
+    <div>
+        <h1>My Jobs</h1>
+        <p>
+            {% if staff %}Tickets assigned to {{ staff.name }}{% if staff.designation %} ({{ staff.designation }}){% endif %}.{% else %}Open tickets across the society.{% endif %}
+            Start the work when you arrive, then mark it resolved with a note and optional proof photo.
+        </p>
+    </div>
+    <div class="sc-actions">
+        {% if current_user.is_admin %}<a href="{{ url_for('complaint.list_complaints') }}" class="btn btn-outline btn-sm">All Complaints</a>{% endif %}
+    </div>
+</div>
+
+<div class="sc-quick-tiles" style="margin-bottom: 1.25rem;">
+    <a href="{{ url_for('complaint.my_jobs', status='Assigned') }}" class="sc-quick-tile">
+        <span class="sc-quick-tile__icon">&#9203;</span>
+        <strong>Assigned</strong>
+        <span>Waiting to be started</span>
+    </a>
+    <a href="{{ url_for('complaint.my_jobs', status='In Progress') }}" class="sc-quick-tile">
+        <span class="sc-quick-tile__icon">&#9679;</span>
+        <strong>In Progress</strong>
+        <span>Work underway</span>
+    </a>
+    <a href="{{ url_for('complaint.my_jobs', status='Reopened') }}" class="sc-quick-tile">
+        <span class="sc-quick-tile__icon">!</span>
+        <strong>Reopened</strong>
+        <span>Needs another visit</span>
+    </a>
+    <a href="{{ url_for('complaint.my_jobs', status='Resolved') }}" class="sc-quick-tile">
+        <span class="sc-quick-tile__icon">&#10003;</span>
+        <strong>Resolved</strong>
+        <span>Completed jobs</span>
+    </a>
+</div>
+
+<div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; margin-bottom: 1.1rem;">
+    <a href="{{ url_for('complaint.my_jobs') }}" class="btn btn-sm {% if not current_status %}btn-primary{% else %}btn-secondary{% endif %}" style="padding: 0.3rem 0.85rem; font-size: 0.82rem; text-decoration: none;">All Jobs</a>
+    <a href="{{ url_for('complaint.my_jobs', status='Assigned') }}" class="btn btn-sm {% if current_status == 'Assigned' %}btn-primary{% else %}btn-secondary{% endif %}" style="padding: 0.3rem 0.85rem; font-size: 0.82rem; text-decoration: none;">Assigned</a>
+    <a href="{{ url_for('complaint.my_jobs', status='In Progress') }}" class="btn btn-sm {% if current_status == 'In Progress' %}btn-primary{% else %}btn-secondary{% endif %}" style="padding: 0.3rem 0.85rem; font-size: 0.82rem; text-decoration: none;">In Progress</a>
+    <a href="{{ url_for('complaint.my_jobs', status='Reopened') }}" class="btn btn-sm {% if current_status == 'Reopened' %}btn-primary{% else %}btn-secondary{% endif %}" style="padding: 0.3rem 0.85rem; font-size: 0.82rem; text-decoration: none;">Reopened</a>
+    <a href="{{ url_for('complaint.my_jobs', status='Overdue') }}" class="btn btn-sm {% if current_status == 'Overdue' %}btn-primary{% else %}btn-secondary{% endif %}" style="padding: 0.3rem 0.85rem; font-size: 0.82rem; text-decoration: none; color: {% if current_status == 'Overdue' %}#fff{% else %}#B91C1C{% endif %};">Overdue</a>
+    <a href="{{ url_for('complaint.my_jobs', status='Resolved') }}" class="btn btn-sm {% if current_status == 'Resolved' %}btn-primary{% else %}btn-secondary{% endif %}" style="padding: 0.3rem 0.85rem; font-size: 0.82rem; text-decoration: none;">Resolved</a>
+</div>
+
+<div class="table-container">
+    <table class="custom-table">
+        <thead>
+            <tr>
+                <th>Job</th>
+                <th>Flat / Resident</th>
+                <th>Category</th>
+                <th>Status</th>
+                <th>Elapsed</th>
+                <th style="text-align: right;">Action</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for complaint in complaints %}
+            <tr>
+                <td>
+                    <a href="{{ url_for('complaint.view_complaint', complaint_id=complaint.id) }}" style="color: var(--text-primary); text-decoration: none; font-weight: 600;">
+                        #{{ complaint.id }} &middot; {{ complaint.title }}
+                    </a>
+                    <span style="display: block; font-size: 0.8rem; color: var(--text-muted); max-width: 320px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ complaint.description }}</span>
+                    {% if complaint.attachments %}
+                    <span class="sc-pill sc-pill--muted" style="margin-top: 4px; display: inline-flex;">{{ complaint.attachments|length }} photo{{ '' if complaint.attachments|length == 1 else 's' }}</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if complaint.flat %}
+                    <strong style="display: block; font-size: 0.86rem; color: var(--text-primary);">{{ complaint.flat.building.name }} - {{ complaint.flat.flat_number }}</strong>
+                    {% endif %}
+                    <span style="font-size: 0.78rem; color: var(--text-muted);">{{ complaint.creator.username if complaint.creator else '' }}</span>
+                </td>
+                <td><span class="badge badge-secondary" style="font-size: 0.78rem;">{{ complaint.category }}</span></td>
+                <td>
+                    <span class="sc-pill {% if complaint.status == 'Resolved' %}sc-pill--done{% elif complaint.status in ('In Progress', 'Reopened') %}sc-pill--pending{% elif complaint.status == 'Assigned' %}sc-pill--info{% else %}sc-pill--danger{% endif %}">{{ complaint.status }}</span>
+                    {% if complaint.is_overdue and complaint.status != 'Resolved' %}<span class="sc-pill sc-pill--danger" style="display: inline-flex; margin-top: 4px;">Overdue</span>{% endif %}
+                </td>
+                <td style="font-size: 0.82rem; color: var(--text-secondary);">{{ complaint.elapsed_time_formatted if complaint.status != 'Resolved' else 'Done' }}</td>
+                <td style="text-align: right;">
+                    <div style="display: inline-flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end;">
+                        {% if complaint.status in ['Assigned', 'Reopened'] %}
+                        <form action="{{ url_for('complaint.start_complaint', complaint_id=complaint.id) }}" method="POST" class="sc-inline-form">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <input type="hidden" name="next" value="{{ url_for('complaint.my_jobs', status=current_status) if current_status else url_for('complaint.my_jobs') }}">
+                            <button type="submit" class="btn btn-primary btn-sm" style="padding: 3px 10px; font-size: 0.78rem;">Start Work</button>
+                        </form>
+                        {% endif %}
+                        <a href="{{ url_for('complaint.view_complaint', complaint_id=complaint.id) }}" class="btn btn-secondary btn-sm" style="padding: 3px 10px; font-size: 0.78rem; text-decoration: none;">{% if complaint.status == 'In Progress' %}Resolve{% else %}Open{% endif %}</a>
+                    </div>
+                </td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="6" style="text-align: center; color: var(--text-muted); padding: 2rem 0;">
+                    {% if current_status %}No jobs with status "{{ current_status }}".{% else %}No jobs assigned right now.{% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

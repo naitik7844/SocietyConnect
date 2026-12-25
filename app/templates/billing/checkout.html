@@ -130,23 +130,23 @@
                         <tbody>
                             <tr>
                                 <td>Allocated Share</td>
-                                <td>₹{{ "%.2f"|format(allocation.allocated_amount) }}</td>
+                                <td>{{ allocation.allocated_amount|inr }}</td>
                             </tr>
                             {% if allocation.late_fee_amount > 0 %}
                             <tr>
                                 <td>Late Fee Applied</td>
-                                <td style="color: #c0392b;">+ ₹{{ "%.2f"|format(allocation.late_fee_amount) }}</td>
+                                <td style="color: #c0392b;">+ {{ allocation.late_fee_amount|inr }}</td>
                             </tr>
                             {% endif %}
                             {% if allocation.paid_amount > 0 %}
                             <tr>
                                 <td>Less Amount Already Paid</td>
-                                <td style="color: #1c7a44;">- ₹{{ "%.2f"|format(allocation.paid_amount) }}</td>
+                                <td style="color: #1c7a44;">- {{ allocation.paid_amount|inr }}</td>
                             </tr>
                             {% endif %}
                             <tr class="pw-amount-table__total">
                                 <td>Outstanding Balance Due</td>
-                                <td>₹{{ "%.2f"|format(allocation.balance_due) }}</td>
+                                <td>{{ allocation.balance_due|inr }}</td>
                             </tr>
                         </tbody>
                     </table>
@@ -166,7 +166,7 @@
                                     <span class="pw-amount-option__desc">Clear the complete outstanding balance now</span>
                                 </span>
                             </span>
-                            <span class="pw-amount-option__value">₹{{ "%.2f"|format(allocation.balance_due) }}</span>
+                            <span class="pw-amount-option__value">{{ allocation.balance_due|inr }}</span>
                         </label>
                     </div>
 
@@ -176,7 +176,7 @@
                                 <input type="radio" name="paymentOption" id="optPartial" value="partial" onchange="handlePaymentOptionChange()">
                                 <span>
                                     <span class="pw-amount-option__title">Pay Other / Partial Amount</span>
-                                    <span class="pw-amount-option__desc">Specify an instalment (Min ₹1.00 &bull; Max ₹{{ "%.2f"|format(allocation.balance_due) }})</span>
+                                    <span class="pw-amount-option__desc">Specify an instalment (Min ₹1.00 &bull; Max {{ allocation.balance_due|inr }})</span>
                                 </span>
                             </span>
                         </label>
@@ -213,7 +213,7 @@
                 <div class="pw-summary-rows">
                     <div class="pw-summary-row">
                         <span>Subtotal</span>
-                        <strong id="displaySubtotal">₹{{ "%.2f"|format(allocation.balance_due) }}</strong>
+                        <strong id="displaySubtotal">{{ allocation.balance_due|inr }}</strong>
                     </div>
                     <div class="pw-summary-row">
                         <span>Platform / Gateway Fee</span>
@@ -223,7 +223,7 @@
 
                 <div class="pw-summary-total">
                     <span>Total Payable</span>
-                    <span id="displayTotalPayable">₹{{ "%.2f"|format(allocation.balance_due) }}</span>
+                    <span id="displayTotalPayable">{{ allocation.balance_due|inr }}</span>
                 </div>
 
                 <button type="button" class="pw-pay-btn" id="openPaymentWallBtn" onclick="openPaymentWall()">
@@ -274,8 +274,8 @@
 
                     <div class="pw-aside-amount">
                         <div class="pw-aside-label">Amount to pay</div>
-                        <div class="pw-aside-amount__value" id="wallAmountDisplay">₹{{ "%.2f"|format(allocation.balance_due) }}</div>
-                        <small>Balance due: ₹{{ "%.2f"|format(allocation.balance_due) }}</small>
+                        <div class="pw-aside-amount__value" id="wallAmountDisplay">{{ allocation.balance_due|inr }}</div>
+                        <small>Balance due: {{ allocation.balance_due|inr }}</small>
                     </div>
 
                     <div class="pw-aside-rows">
@@ -393,6 +393,20 @@
                                     </a>
                                 </div>
                             </div>
+
+                            {% if upi_qr %}
+                            <div class="pw-qr-row" style="display: flex; gap: 1rem; align-items: center; margin-bottom: 13px; flex-wrap: wrap; padding: 12px 14px; border: 1px dashed #cfd8cc; border-radius: 11px; background: #fff;">
+                                <figure style="margin: 0; flex: 0 0 auto; text-align: center;">
+                                    <img src="{{ upi_qr }}" alt="UPI QR code to pay {{ allocation.balance_due|inr }} to {{ payment_details.upi_id }}" width="150" height="150" style="width: 150px; height: 150px; display: block; border-radius: 8px;">
+                                </figure>
+                                <div style="flex: 1; min-width: 180px;">
+                                    <strong style="display: block; font-size: 0.9rem; color: #252A26; margin-bottom: 4px;">Scan to pay {{ allocation.balance_due|inr }}</strong>
+                                    <span style="font-size: 0.8rem; color: #626862; line-height: 1.5; display: block;">
+                                        Scan this QR with any UPI app &mdash; the society UPI ID and exact amount are filled in automatically. After paying, enter the UTR (12-digit reference) below and submit for verification.
+                                    </span>
+                                </div>
+                            </div>
+                            {% endif %}
 
                             <div class="pw-form-grid">
                                 <div>

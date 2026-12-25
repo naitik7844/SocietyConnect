@@ -1,0 +1,23 @@
+{
+  "name": "SocietyConnect — Housing Society Portal",
+  "short_name": "SocietyConnect",
+  "description": "Bills, payments, visitors, complaints and notices for your housing society.",
+  "id": "/",
+  "start_url": "/dashboard/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#F5F1E6",
+  "theme_color": "#2F4A3A",
+  "icons": [
+    { "src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/static/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "My Bills & Payments", "short_name": "Bills", "url": "/billing/my-bills" },
+    { "name": "Raise a Complaint", "short_name": "Complaints", "url": "/complaint/" },
+    { "name": "Announcements", "short_name": "Notices", "url": "/notice/" },
+    { "name": "Gate Desk", "short_name": "Visitors", "url": "/visitor/" }
+  ]
+}

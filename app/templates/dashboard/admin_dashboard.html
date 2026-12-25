@@ -3,12 +3,59 @@
 {% block title %}Admin Dashboard | SocietyConnect{% endblock %}
 
 {% block content %}
-<div class="table-header-row">
+<div class="sc-page-head">
     <div>
-        <h1 class="table-title" style="font-size: 2rem;">Society Overview</h1>
-        <p style="color: var(--text-secondary);">Real-time statistics & administration panels</p>
+        <h1>Society Overview</h1>
+        <p>Real-time statistics &amp; administration panels</p>
+    </div>
+    <div class="sc-actions">
+        <a href="{{ url_for('billing.bulk_bills') }}" class="btn btn-primary btn-sm">Bulk Bill Flats</a>
+        <a href="{{ url_for('billing.verifications') }}" class="btn btn-secondary btn-sm">
+            Verification Queue
+            {% if stats.pending_verifications %}<span class="badge badge-warning" style="margin-left: 4px;">{{ stats.pending_verifications }}</span>{% endif %}
+        </a>
+        <a href="{{ url_for('dashboard.exports') }}" class="btn btn-outline btn-sm">Exports &amp; Backup</a>
     </div>
 </div>
+
+<!-- First-run setup checklist -->
+{% if show_setup %}
+<div class="sc-card" style="margin-bottom: 1.5rem; border-left: 4px solid var(--primary-color, #2F4A3A);">
+    <div style="display: flex; justify-content: space-between; gap: 1rem; align-items: flex-start; flex-wrap: wrap; margin-bottom: 0.9rem;">
+        <div>
+            <h3 style="margin: 0 0 2px; font-size: 1.05rem; color: var(--text-primary);">Getting started checklist</h3>
+            <p class="sc-muted" style="margin: 0;">{{ setup_done }} of {{ setup_total }} steps complete. Finish these to make the portal fully yours.</p>
+        </div>
+        <div style="min-width: 160px; flex: 0 1 220px;">
+            <div style="height: 8px; background: var(--inactive-bg, #ECEDEA); border-radius: 99px; overflow: hidden;">
+                <div style="height: 100%; width: {{ (setup_done * 100 // setup_total) }}%; background: var(--primary-color, #2F4A3A); border-radius: 99px;"></div>
+            </div>
+        </div>
+    </div>
+    <div class="sc-check-list" style="grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); display: grid;">
+        {% for step in setup_steps %}
+        <a href="{{ step.url }}" class="sc-check {% if step.done %}sc-check--done{% endif %}">
+            <span class="sc-check__icon">{{ '✓' if step.done else loop.index }}</span>
+            <span style="flex: 1; min-width: 0;">
+                <strong style="display: block; font-size: 0.88rem; color: var(--text-primary); {% if step.done %}text-decoration: line-through; opacity: 0.75;{% endif %}">{{ step.label }}</strong>
+                <span class="sc-muted" style="display: block; font-size: 0.78rem; line-height: 1.45;">{{ step.description }}</span>
+                {% if not step.done %}<span style="display: inline-block; margin-top: 4px; font-size: 0.78rem; font-weight: 700; color: var(--primary-color, #2F4A3A);">{{ step.cta }} &rarr;</span>{% endif %}
+            </span>
+        </a>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+{% if stats.pending_verifications %}
+<div class="sc-banner sc-banner--warn">
+    <div>
+        <strong style="color: var(--text-primary);">{{ stats.pending_verifications }} payment{{ '' if stats.pending_verifications == 1 else 's' }} awaiting verification</strong>
+        <span class="sc-muted" style="display: block; font-size: 0.84rem;">Residents are waiting for receipts. Verify or reject the submitted payments.</span>
+    </div>
+    <a href="{{ url_for('billing.verifications') }}" class="btn btn-primary btn-sm">Open Verification Queue &rarr;</a>
+</div>
+{% endif %}
 
 <!-- KPI Stats Grid -->
 <div class="card-grid">
@@ -22,7 +69,18 @@
         <div class="card-value">{{ stats.total_residents }}</div>
         <span class="card-desc">Registered occupants</span>
     </a>
-    
+
+    <a href="{{ url_for('billing.admin_bills') }}" class="card" id="card-billing-outstanding" title="Open billing">
+        <div class="card-header">
+            <span class="card-desc">Outstanding Dues</span>
+            <div class="card-icon stat-payments">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"></line><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
+            </div>
+        </div>
+        <div class="card-value" style="font-size: 1.45rem;">{{ stats.total_outstanding|inr }}</div>
+        <span class="card-desc">Across {{ stats.total_bills }} bill{{ '' if stats.total_bills == 1 else 's' }}</span>
+    </a>
+
     <a href="{{ url_for('visitor.list_visitors', status='Checked-In') }}" class="card" id="card-active-visitors" title="Manage active visitors">
         <div class="card-header">
             <span class="card-desc">Active Visitors</span>
@@ -31,12 +89,12 @@
             </div>
         </div>
         <div class="card-value">{{ stats.active_visitors }}</div>
-        <span class="card-desc">Currently checked-in</span>
+        <span class="card-desc">Currently checked-in &bull; {{ stats.expected_visitors }} expected</span>
     </a>
-    
+
     <a href="{{ url_for('complaint.list_complaints') }}" class="card" id="card-pending-complaints" title="Manage pending and reopened complaints">
         <div class="card-header">
-            <span class="card-desc">Pending & Reopened</span>
+            <span class="card-desc">Pending &amp; Reopened</span>
             <div class="card-icon stat-complaints">
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
             </div>
@@ -44,13 +102,13 @@
         <div class="card-value">{{ stats.pending_complaints }}</div>
         <span class="card-desc">
             {% if stats.overdue_complaints and stats.overdue_complaints > 0 %}
-                <span style="color: #DC2626; font-weight: 600;">⚠️ {{ stats.overdue_complaints }} Overdue</span>
+                <span style="color: #B5473A; font-weight: 600;">{{ stats.overdue_complaints }} overdue</span>
             {% else %}
                 Requires action
             {% endif %}
         </span>
     </a>
-    
+
     <a href="{{ url_for('vehicle.list_vehicles') }}" class="card" id="card-registered-vehicles" title="Manage registered vehicles">
         <div class="card-header">
             <span class="card-desc">Registered Vehicles</span>
@@ -59,11 +117,11 @@
             </div>
         </div>
         <div class="card-value">{{ stats.total_vehicles }}</div>
-        <span class="card-desc">2 & 4 Wheelers</span>
+        <span class="card-desc">2 &amp; 4 Wheelers</span>
     </a>
 </div>
 
-<div style="display: grid; grid-template-columns: 2fr 1fr; gap: 1.5rem; margin-top: 2rem;">
+<div style="display: grid; grid-template-columns: 2fr 1fr; gap: 1.5rem; margin-top: 2rem;" class="sc-dash-grid">
     <!-- Recent Complaints Table -->
     <div class="table-container">
         <div class="table-header-row">
@@ -90,28 +148,18 @@
                         <td>{{ complaint.flat.building.name }} - {{ complaint.flat.flat_number }}</td>
                         <td>
                             {% if complaint.status == 'Pending' %}
-                                <a href="{{ url_for('complaint.list_complaints', status='Pending') }}">
-                                    <span class="badge badge-danger">Pending</span>
-                                </a>
+                                <a href="{{ url_for('complaint.list_complaints', status='Pending') }}"><span class="badge badge-danger">Pending</span></a>
                             {% elif complaint.status == 'Assigned' %}
-                                <a href="{{ url_for('complaint.list_complaints', status='Assigned') }}">
-                                    <span class="badge badge-info" style="background: #E0F2FE; color: #0369A1; border: 1px solid #BAE6FD;">Assigned</span>
-                                </a>
+                                <a href="{{ url_for('complaint.list_complaints', status='Assigned') }}"><span class="badge badge-info">Assigned</span></a>
                             {% elif complaint.status == 'In Progress' %}
-                                <a href="{{ url_for('complaint.list_complaints', status='In Progress') }}">
-                                    <span class="badge badge-warning">In Progress</span>
-                                </a>
+                                <a href="{{ url_for('complaint.list_complaints', status='In Progress') }}"><span class="badge badge-warning">In Progress</span></a>
                             {% elif complaint.status == 'Reopened' %}
-                                <a href="{{ url_for('complaint.list_complaints', status='Reopened') }}">
-                                    <span class="badge" style="background: #FEF3C7; color: #B45309; border: 1px solid #FCD34D;">Reopened</span>
-                                </a>
+                                <a href="{{ url_for('complaint.list_complaints', status='Reopened') }}"><span class="badge badge-warning">Reopened</span></a>
                             {% else %}
-                                <a href="{{ url_for('complaint.list_complaints', status='Resolved') }}">
-                                    <span class="badge badge-success">Resolved</span>
-                                </a>
+                                <a href="{{ url_for('complaint.list_complaints', status='Resolved') }}"><span class="badge badge-success">Resolved</span></a>
                             {% endif %}
                             {% if complaint.is_overdue and complaint.status != 'Resolved' %}
-                                <span class="badge" style="background: #FEE2E2; color: #B91C1C; border: 1px solid #FCA5A5; font-size: 0.65rem; padding: 0.1rem 0.35rem; margin-left: 3px;">⚠️ Overdue</span>
+                                <span class="badge badge-danger" style="font-size: 0.65rem; padding: 0.1rem 0.35rem; margin-left: 3px;">Overdue</span>
                             {% endif %}
                         </td>
                         <td>{{ complaint.category }}</td>
@@ -125,30 +173,58 @@
         </table>
     </div>
 
-    <!-- Active Notices Board -->
-    <div class="table-container">
-        <div class="table-header-row">
-            <h3 class="table-title">Recent Notices</h3>
-            <div style="display: flex; gap: 0.5rem; align-items: center;">
-                <a href="{{ url_for('notice.list_notices') }}" class="btn btn-secondary btn-sm" id="btn-view-all-notices">View All</a>
-                <a href="{{ url_for('notice.add_notice') }}" class="btn btn-primary btn-sm" id="btn-add-notice">Add Notice</a>
+    <!-- Recent Notices & Visitors -->
+    <div style="display: flex; flex-direction: column; gap: 1.5rem;">
+        <div class="table-container">
+            <div class="table-header-row">
+                <h3 class="table-title">Recent Notices</h3>
+                <div style="display: flex; gap: 0.5rem; align-items: center;">
+                    <a href="{{ url_for('notice.list_notices') }}" class="btn btn-secondary btn-sm" id="btn-view-all-notices">View All</a>
+                    <a href="{{ url_for('notice.add_notice') }}" class="btn btn-primary btn-sm" id="btn-add-notice">Add Notice</a>
+                </div>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 0.75rem; margin-top: 1rem;">
+                {% for notice in recent_notices %}
+                    <a href="{{ url_for('notice.list_notices') }}" style="background: var(--very-light-sage); padding: 0.85rem 1rem; border-radius: 8px; border: 1px solid var(--light-sage); display: block; text-decoration: none; transition: var(--transition);">
+                        <h4 style="margin: 0 0 0.2rem; color: var(--text-primary); font-size: 0.93rem;">{% if notice.is_pinned %}📌 {% endif %}{{ notice.title }}</h4>
+                        <p style="font-size: 0.82rem; color: var(--text-secondary); line-height: 1.4; margin: 0;">
+                            {{ notice.content[:90] }}{% if notice.content|length > 90 %}...{% endif %}
+                        </p>
+                        <span style="font-size: 0.73rem; color: var(--primary-color); font-weight: 600; display: block; margin-top: 0.4rem;">
+                            Posted on: {{ notice.created_at|date_in('%d %b %Y') }}
+                        </span>
+                    </a>
+                {% else %}
+                    <p style="color: var(--text-muted); text-align: center; font-size: 0.9rem;">No active announcements.</p>
+                {% endfor %}
             </div>
         </div>
-        <div style="display: flex; flex-direction: column; gap: 1rem; margin-top: 1rem;">
-            {% for notice in recent_notices %}
-                <a href="{{ url_for('notice.list_notices') }}" style="background: var(--very-light-sage); padding: 1rem; border-radius: 8px; border: 1px solid var(--light-sage); display: block; text-decoration: none; transition: var(--transition);">
-                    <h4 style="margin-bottom: 0.25rem; color: var(--text-primary);">{{ notice.title }}</h4>
-                    <p style="font-size: 0.85rem; color: var(--text-secondary); line-height: 1.4;">
-                        {{ notice.content[:100] }}{% if notice.content|length > 100 %}...{% endif %}
-                    </p>
-                    <span style="font-size: 0.75rem; color: var(--primary-color); font-weight: 600; display: block; margin-top: 0.5rem;">
-                        Posted on: {{ notice.created_at.strftime('%Y-%m-%d') }}
-                    </span>
-                </a>
-            {% else %}
-                <p style="color: var(--text-muted); text-align: center; font-size: 0.9rem;">No active announcements.</p>
-            {% endfor %}
+
+        <div class="table-container">
+            <div class="table-header-row">
+                <h3 class="table-title">Recent Gate Activity</h3>
+                <a href="{{ url_for('visitor.list_visitors') }}" class="btn btn-secondary btn-sm">Visitor Log</a>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 0.55rem; margin-top: 0.9rem;">
+                {% for v in recent_visitors %}
+                <div style="display: flex; justify-content: space-between; gap: 0.75rem; align-items: center; padding-bottom: 0.55rem; border-bottom: 1px solid var(--border-color, #E3E2DC);">
+                    <div style="min-width: 0;">
+                        <strong style="display: block; font-size: 0.85rem; color: var(--text-primary);">{{ v.name }}</strong>
+                        <span class="sc-muted" style="font-size: 0.75rem;">{{ v.purpose }} &bull; Flat {{ v.flat.flat_number if v.flat else '—' }}</span>
+                    </div>
+                    <span class="sc-pill {% if v.status == 'Checked-In' %}sc-pill--done{% elif v.status == 'Expected' %}sc-pill--info{% elif v.status == 'Cancelled' %}sc-pill--muted{% else %}sc-pill--pending{% endif %}">{{ v.status }}</span>
+                </div>
+                {% else %}
+                <p class="sc-muted" style="font-size: 0.85rem; margin: 0;">No visitor activity yet.</p>
+                {% endfor %}
+            </div>
         </div>
     </div>
 </div>
+
+<style>
+@media (max-width: 900px) {
+    .sc-dash-grid { grid-template-columns: 1fr !important; }
+}
+</style>
 {% endblock %}

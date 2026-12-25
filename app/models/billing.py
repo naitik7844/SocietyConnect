@@ -411,7 +411,8 @@ class BillingNotification(db.Model):
     bill_id = db.Column(db.Integer, db.ForeignKey('bills.id', ondelete='CASCADE'), nullable=True)
     title = db.Column(db.String(150), nullable=False)
     message = db.Column(db.Text, nullable=False)
-    notification_type = db.Column(db.String(50), nullable=False)  # 'Bill Generated', 'Payment Submitted', 'Payment Verified', 'Overdue', 'Late Fee Applied', 'Bill Cancelled'
+    notification_type = db.Column(db.String(50), nullable=False)  # 'Bill Generated', 'Payment Submitted', 'Payment Verified', 'Overdue', 'Late Fee Applied', 'Bill Cancelled', 'Complaint', 'Visitor', 'Notice'
+    link = db.Column(db.String(255), nullable=True)
     is_read = db.Column(db.Boolean, default=False, nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
@@ -427,6 +428,7 @@ class BillingNotification(db.Model):
             'title': self.title,
             'message': self.message,
             'notification_type': self.notification_type,
+            'link': self.link,
             'is_read': self.is_read,
             'created_at': self.created_at.strftime('%Y-%m-%d %H:%M:%S') if self.created_at else None
         }

@@ -12,7 +12,7 @@ Usage (PowerShell):
 """
 import os
 import sys
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from dotenv import load_dotenv
 from sqlalchemy import create_engine, text
@@ -407,8 +407,8 @@ def seed_demo_data():
             )
             conn.execute(
                 text(
-                    "INSERT INTO billing_notifications (user_id, bill_id, title, message, notification_type) "
-                    "VALUES (:user_id, :bill_id, 'New Bill Issued', :message, 'Bill Generated')"
+                    "INSERT INTO billing_notifications (user_id, bill_id, title, message, notification_type, is_read) "
+                    "VALUES (:user_id, :bill_id, 'New Bill Issued', :message, 'Bill Generated', 0)"
                 ),
                 {
                     'user_id': user_id, 'bill_id': bill_id,
@@ -423,6 +423,90 @@ def seed_demo_data():
 
         bill_total = conn.execute(text("SELECT COUNT(*) FROM bills")).scalar()
         print(f"Demo bills: {bill_total} total ({created_bills} added).")
+
+        # 5. Sample announcements (pinned + expiring) so the notice board feels real
+        demo_notices = [
+            {
+                'title': 'Water supply maintenance this Saturday',
+                'content': (
+                    "Dear residents,\n\nThe overhead water tanks will be cleaned this Saturday between "
+                    "10:00 AM and 2:00 PM. Water supply may be at low pressure during this window. "
+                    "Please store drinking water in advance.\n\n- Society Office"
+                ),
+                'is_pinned': 1,
+                'expiry_days': 20,
+            },
+            {
+                'title': 'Annual General Meeting (AGM) - all owners invited',
+                'content': (
+                    "The Annual General Meeting will be held in the Clubhouse Community Hall at 6:30 PM. "
+                    "Agenda: maintenance budget review, lift AMC renewal and parking policy.\n\n"
+                    "Kindly bring your owner ID and society dues clearance receipt."
+                ),
+                'is_pinned': 0,
+                'expiry_days': 45,
+            },
+            {
+                'title': 'Lift AMC - emergency helpline number updated',
+                'content': (
+                    "The lift maintenance agency has updated its 24x7 emergency helpline. "
+                    "For any lift emergency, please contact the security desk; the new number is "
+                    "displayed in all lift lobbies."
+                ),
+                'is_pinned': 0,
+                'expiry_days': None,
+            },
+        ]
+        created_notices = 0
+        for notice in demo_notices:
+            exists = conn.execute(
+                text("SELECT id FROM notices WHERE title = :title LIMIT 1"), {'title': notice['title']}
+            ).fetchone()
+            if exists:
+                continue
+            expiry = (date.today() + timedelta(days=notice['expiry_days'])) if notice['expiry_days'] else None
+            conn.execute(
+                text(
+                    "INSERT INTO notices (title, content, created_by_user_id, expiry_date, is_pinned) "
+                    "VALUES (:title, :content, :created_by, :expiry, :is_pinned)"
+                ),
+                {
+                    'title': notice['title'], 'content': notice['content'], 'created_by': admin_id,
+                    'expiry': expiry, 'is_pinned': notice['is_pinned'],
+                },
+            )
+            created_notices += 1
+        notice_total = conn.execute(text("SELECT COUNT(*) FROM notices")).scalar()
+        print(f"Demo notices: {notice_total} total ({created_notices} added).")
+
+        # 6. A pre-approved expected visitor for resident1 (gate pass demo)
+        existing_pass = conn.execute(
+            text("SELECT id FROM visitors WHERE gate_pass_code = 'GM-DEMO01' LIMIT 1")
+        ).fetchone()
+        if not existing_pass:
+            r1 = conn.execute(
+                text(
+                    "SELECT u.id, r.flat_id, f.flat_number FROM users u "
+                    "JOIN residents r ON r.user_id = u.id JOIN flats f ON f.id = r.flat_id "
+                    "WHERE u.username = 'resident1'"
+                )
+            ).fetchone()
+            if r1:
+                expected_dt = datetime.combine(date.today() + timedelta(days=1), datetime.min.time()).replace(hour=18, minute=0)
+                conn.execute(
+                    text(
+                        "INSERT INTO visitors (name, phone, purpose, flat_id, status, vehicle_number, "
+                        "is_preapproved, gate_pass_code, expected_at, created_by_user_id, check_in_time) "
+                        "VALUES (:name, :phone, :purpose, :flat_id, 'Expected', :vehicle, 1, 'GM-DEMO01', "
+                        ":expected_at, :created_by, NULL)"
+                    ),
+                    {
+                        'name': 'Ramesh (Plumber)', 'phone': '+919812345678',
+                        'purpose': 'Bathroom tap repair', 'flat_id': r1[1],
+                        'vehicle': 'KA-01-AB-1234', 'expected_at': expected_dt, 'created_by': r1[0],
+                    },
+                )
+                print(f"Expected visitor gate pass GM-DEMO01 created for resident1 (Flat {r1[2]}).")
 
         # Summary
         print("\n=== Demo accounts (login at /auth/login) ===")

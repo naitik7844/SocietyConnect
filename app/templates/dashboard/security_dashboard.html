@@ -3,24 +3,105 @@
 {% block title %}Security Desk | SocietyConnect{% endblock %}
 
 {% block content %}
-<div class="table-header-row">
+<div class="sc-page-head">
     <div>
-        <h1 class="table-title" style="font-size: 2rem;">Security Checkpoint</h1>
-        <p style="color: var(--text-secondary);">Manage visitor entries, logs, and vehicle verification</p>
+        <h1>Security Checkpoint</h1>
+        <p>Pre-approved gate passes, visitor entry and vehicle verification at one desk.</p>
+    </div>
+    <div class="sc-actions">
+        <a href="{{ url_for('visitor.add_visitor') }}" class="btn btn-primary btn-sm">+ New Visitor Entry</a>
+        <a href="{{ url_for('visitor.list_visitors') }}" class="btn btn-secondary btn-sm">Full Visitor Log</a>
     </div>
 </div>
 
-<div style="display: grid; grid-template-columns: 1fr 2fr; gap: 1.5rem; margin-top: 2rem;">
+<!-- Quick tiles -->
+<div class="sc-quick-tiles">
+    <a href="#expected-today" class="sc-quick-tile">
+        <span class="sc-quick-tile__icon">&#8594;</span>
+        <strong>Expected Today</strong>
+        <span>{{ stats.expected_today }} pre-approved visit{{ '' if stats.expected_today == 1 else 's' }}</span>
+    </a>
+    <a href="#inside-society" class="sc-quick-tile">
+        <span class="sc-quick-tile__icon">&#9679;</span>
+        <strong>Inside Society</strong>
+        <span>{{ stats.active_visitors }} currently checked-in</span>
+    </a>
+    <a href="{{ url_for('visitor.list_visitors') }}" class="sc-quick-tile">
+        <span class="sc-quick-tile__icon">&#9776;</span>
+        <strong>All Visitors</strong>
+        <span>{{ stats.total_today }} entries today</span>
+    </a>
+    <a href="#new-entry" class="sc-quick-tile">
+        <span class="sc-quick-tile__icon">+</span>
+        <strong>New Check-In</strong>
+        <span>Log walk-in guest, delivery or cab</span>
+    </a>
+</div>
+
+<!-- Vehicle / visitor quick search -->
+<form action="{{ url_for('visitor.list_visitors') }}" method="GET" class="sc-card" style="display: flex; gap: 0.65rem; flex-wrap: wrap; align-items: flex-end; margin-bottom: 1.5rem;">
+    <div style="flex: 1; min-width: 220px;">
+        <label class="form-label" for="gateSearch" style="font-size: 0.78rem;">Search visitor by name, phone, vehicle number or gate pass code</label>
+        <input type="text" id="gateSearch" name="q" class="form-control" placeholder="e.g. KA-01-AB-1234 or GM-XXXXXX">
+    </div>
+    <button type="submit" class="btn btn-secondary">Search Log</button>
+</form>
+
+<!-- Expected today (one-tap check-in) -->
+<div class="table-container" id="expected-today" style="margin-bottom: 1.5rem;">
+    <div class="table-header-row">
+        <h3 class="table-title">Expected Visitors Today</h3>
+        <span class="sc-pill {% if expected_today %}sc-pill--info{% else %}sc-pill--muted{% endif %}">{{ expected_today|length }} waiting</span>
+    </div>
+    {% if expected_today %}
+    <table class="custom-table">
+        <thead>
+            <tr>
+                <th>Visitor</th>
+                <th>Destination</th>
+                <th>Gate Pass</th>
+                <th>Expected</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for v in expected_today %}
+            <tr>
+                <td>
+                    <strong style="display: block; color: var(--text-primary);">{{ v.name }}</strong>
+                    <span style="font-size: 0.76rem; color: var(--text-muted);">{{ v.phone }} &bull; {{ v.purpose }}{% if v.vehicle_number %} &bull; {{ v.vehicle_number }}{% endif %}</span>
+                </td>
+                <td>{{ v.flat.building.name }} - {{ v.flat.flat_number }}</td>
+                <td><code style="font-family: monospace; font-weight: 700; font-size: 0.82rem; background: var(--very-light-sage, #EEF4EC); padding: 3px 7px; border-radius: 6px;">{{ v.gate_pass_code }}</code></td>
+                <td style="font-size: 0.84rem;">{{ v.expected_at|date_in('%d %b, %I:%M %p') if v.expected_at else 'Today' }}</td>
+                <td>
+                    <form action="{{ url_for('visitor.check_in_visitor', visitor_id=v.id) }}" method="POST" style="display: inline;">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="next" value="{{ url_for('dashboard.index') }}">
+                        <button type="submit" class="btn btn-primary btn-sm">Check In</button>
+                    </form>
+                    <a href="{{ url_for('visitor.gate_pass', visitor_id=v.id) }}" target="_blank" class="btn btn-outline btn-sm" style="text-decoration: none;">Pass</a>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="sc-muted" style="margin: 0.5rem 0 0;">No pre-approved visitors are expected today. Residents' gate passes appear here automatically.</p>
+    {% endif %}
+</div>
+
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr); gap: 1.5rem; align-items: start;" class="sc-dash-grid">
     <!-- Log Visitor Check-In Form -->
-    <div class="table-container">
-        <h3 class="table-title" style="margin-bottom: 1.5rem;">New Visitor Check-In</h3>
+    <div class="table-container" id="new-entry">
+        <h3 class="table-title" style="margin-bottom: 1.25rem;">New Visitor Check-In</h3>
         <form action="{{ url_for('visitor.add_visitor') }}" method="POST">
-<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <div class="form-group">
                 <label for="name" class="form-label">Visitor Name</label>
                 <input type="text" id="name" name="name" class="form-control" placeholder="Full name" required>
             </div>
-            
+
             <div class="form-group">
                 <label for="phone" class="form-label">Phone Number</label>
                 <div class="phone-input-container">
@@ -35,7 +116,7 @@
                     <input type="tel" id="phone" name="phone" class="form-control" placeholder="10-digit mobile" pattern="[0-9]{10}" title="Please enter a valid 10-digit phone number" maxlength="10" required>
                 </div>
             </div>
-            
+
             <div class="form-grid">
                 <div class="form-group">
                     <label for="building_id" class="form-label">Select Tower</label>
@@ -46,7 +127,7 @@
                         {% endfor %}
                     </select>
                 </div>
-                
+
                 <div class="form-group">
                     <label for="flat_id" class="form-label">Flat Number</label>
                     <select id="flat_id" name="flat_id" class="form-control form-select" required>
@@ -57,26 +138,29 @@
                     </select>
                 </div>
             </div>
-            
+
             <div class="form-group">
                 <label for="purpose" class="form-label">Purpose of Visit</label>
                 <input type="text" id="purpose" name="purpose" class="form-control" placeholder="e.g. Delivery, Guest" required>
             </div>
-            
+
             <div class="form-group">
                 <label for="vehicle_number" class="form-label">Vehicle Number (Optional)</label>
-                <input type="text" id="vehicle_number" name="vehicle_number" class="form-control" placeholder="e.g. MH-12-AB-1234">
+                <input type="text" id="vehicle_number" name="vehicle_number" class="form-control" placeholder="e.g. MH-12-AB-1234" style="text-transform: uppercase;">
             </div>
-            
-            <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 1rem;">Log Check-In</button>
+
+            <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 0.75rem;">Log Check-In</button>
+            <p class="sc-muted" style="font-size: 0.77rem; margin: 0.6rem 0 0;">If this phone number and flat match a pre-approved gate pass, the expected visitor is checked in automatically instead of creating a duplicate entry.</p>
         </form>
     </div>
 
     <!-- Active Checked-In Visitors -->
-    <div class="table-container">
-        <h3 class="table-title">Currently In Society</h3>
-        <p style="color: var(--text-secondary); font-size: 0.85rem; margin-bottom: 1.5rem;">Total active visitors: {{ stats.active_visitors }}</p>
-        
+    <div class="table-container" id="inside-society">
+        <div class="table-header-row">
+            <h3 class="table-title">Currently In Society</h3>
+            <span class="sc-pill sc-pill--done">{{ stats.active_visitors }} inside</span>
+        </div>
+
         <table class="custom-table">
             <thead>
                 <tr>
@@ -92,14 +176,15 @@
                     <tr>
                         <td>
                             <strong style="display: block; color: var(--text-primary);">{{ visitor.name }}</strong>
-                            <span style="font-size: 0.75rem; color: var(--text-muted);">{{ visitor.phone }}</span>
+                            <span style="font-size: 0.75rem; color: var(--text-muted);">{{ visitor.phone }} &bull; {{ visitor.purpose }}</span>
                         </td>
                         <td>{{ visitor.flat.building.name }} - {{ visitor.flat.flat_number }}</td>
-                        <td style="font-size: 0.85rem;">{{ visitor.check_in_time.strftime('%H:%M') }}</td>
-                        <td>{{ visitor.vehicle_number or 'N/A' }}</td>
+                        <td style="font-size: 0.85rem;">{{ visitor.check_in_time.strftime('%H:%M') if visitor.check_in_time else '—' }}</td>
+                        <td>{{ visitor.vehicle_number or '—' }}</td>
                         <td>
                             <form action="{{ url_for('visitor.checkout_visitor', visitor_id=visitor.id) }}" method="POST" style="display: inline;">
-<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="next" value="{{ url_for('dashboard.index') }}">
                                 <button type="submit" class="btn btn-danger btn-sm">Check-Out</button>
                             </form>
                         </td>
@@ -113,6 +198,12 @@
         </table>
     </div>
 </div>
+
+<style>
+@media (max-width: 900px) {
+    .sc-dash-grid { grid-template-columns: 1fr !important; }
+}
+</style>
 {% endblock %}
 
 {% block extra_js %}
@@ -140,12 +231,11 @@ function filterFlatsByBuilding() {
     const buildingSelect = document.getElementById('building_id');
     const flatSelect = document.getElementById('flat_id');
     if (!buildingSelect || !flatSelect) return;
-    
+
     const selectedBuildingId = buildingSelect.value;
-    
-    // Clear and rebuild options
+
     flatSelect.innerHTML = '<option value="" selected disabled>Select Flat</option>';
-    
+
     allFlats.forEach(flat => {
         if (flat.buildingId === selectedBuildingId) {
             const opt = document.createElement('option');
