@@ -21,7 +21,7 @@
             </a>
             {% if allocation.balance_amount > 0 and bill.status != 'Cancelled' %}
             <a href="{{ url_for('billing.checkout', allocation_id=allocation.id) }}" class="btn btn-primary" style="display: inline-flex; align-items: center; gap: 6px; padding: 8px 18px; border-radius: 8px; font-weight: 700; font-size: 0.875rem; background: #2563eb; color: #fff; text-decoration: none;">
-                💳 Pay Now Online
+                💳 Pay Now &middot; Payment Wall
             </a>
             <button onclick="openPaymentModal()" class="btn btn-outline-secondary" style="display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 8px; font-weight: 600; font-size: 0.875rem; cursor: pointer;">
                 Offline Slip
@@ -126,7 +126,7 @@
             {% if allocation.balance_amount > 0 and bill.status != 'Cancelled' %}
             <div style="display: flex; gap: 8px;">
                 <a href="{{ url_for('billing.checkout', allocation_id=allocation.id) }}" style="font-size: 0.8rem; font-weight: 700; background: #2563eb; color: #fff; padding: 6px 14px; border-radius: 6px; text-decoration: none;">
-                    💳 Pay Online
+                    💳 Open Payment Wall
                 </a>
                 <button onclick="openPaymentModal()" style="font-size: 0.8rem; font-weight: 700; background: #eff6ff; color: #2563eb; border: 1px solid #bfdbfe; padding: 6px 14px; border-radius: 6px; cursor: pointer;">
                     + Offline Slip

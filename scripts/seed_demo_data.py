@@ -12,7 +12,7 @@ Usage (PowerShell):
 """
 import os
 import sys
-from datetime import date
+from datetime import date, timedelta
 
 from dotenv import load_dotenv
 from sqlalchemy import create_engine, text
@@ -27,6 +27,53 @@ load_dotenv(os.path.join(PROJECT_ROOT, '.env'))
 from config.settings import get_database_config  # noqa: E402
 
 TOWERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J']
+
+# Unpaid demo bills so every resident account can open the Payment Wall.
+# Bill numbers are stable, so re-running the script never duplicates them.
+DEMO_BILLS = [
+    {
+        'username': 'owner1', 'bill_number': 'DEMO-MAINT-2026-12',
+        'title': 'Monthly Maintenance - December 2026',
+        'description': 'Monthly society maintenance contribution for December 2026.',
+        'billing_period': 'Dec 2026', 'category': 'Other Flat-Level Charges',
+        'amount': 2500.00,
+    },
+    {
+        'username': 'owner2', 'bill_number': 'DEMO-WATER-2026-12',
+        'title': 'Water Consumption - December 2026',
+        'description': 'Water consumption charges for December 2026.',
+        'billing_period': 'Dec 2026', 'category': 'Water Consumption Bill',
+        'amount': 640.00,
+    },
+    {
+        'username': 'owner3', 'bill_number': 'DEMO-PROPERTY-2026-Q4',
+        'title': 'Property Tax - Q4 2026',
+        'description': 'Quarterly property tax contribution.',
+        'billing_period': '2026-Q4', 'category': 'Property Tax',
+        'amount': 3200.00,
+    },
+    {
+        'username': 'resident1', 'bill_number': 'DEMO-ELEC-2026-12',
+        'title': 'Electricity Charges - December 2026',
+        'description': 'Electricity consumption charges for December 2026.',
+        'billing_period': 'Dec 2026', 'category': 'Electricity Bill',
+        'amount': 1250.00,
+    },
+    {
+        'username': 'resident2', 'bill_number': 'DEMO-PARKING-2026-12',
+        'title': 'Parking Charges - December 2026',
+        'description': 'Monthly tenant parking slot charges.',
+        'billing_period': 'Dec 2026', 'category': 'Parking Charges (Tenant)',
+        'amount': 500.00,
+    },
+    {
+        'username': 'resident3', 'bill_number': 'DEMO-WATER-2026-12-B',
+        'title': 'Water Consumption - December 2026',
+        'description': 'Water consumption charges for December 2026.',
+        'billing_period': 'Dec 2026', 'category': 'Water Consumption Bill',
+        'amount': 480.00,
+    },
+]
 
 # Demo login accounts. Passwords are plain here so they can be printed after seeding.
 DEMO_USERS = [
@@ -298,6 +345,84 @@ def seed_demo_data():
                         ),
                         params,
                     )
+
+        # 4. Unpaid demo bills + allocations (for the Payment Wall)
+        admin_row = conn.execute(text("SELECT id FROM users WHERE username = 'admin'")).fetchone()
+        admin_id = admin_row[0] if admin_row else 1
+        created_bills = 0
+        for bill_info in DEMO_BILLS:
+            existing_bill = conn.execute(
+                text("SELECT id FROM bills WHERE bill_number = :bn"), {'bn': bill_info['bill_number']}
+            ).fetchone()
+            if existing_bill:
+                continue
+            resident = conn.execute(
+                text(
+                    "SELECT r.user_id, r.flat_id, r.resident_type, f.flat_number "
+                    "FROM users u JOIN residents r ON r.user_id = u.id "
+                    "JOIN flats f ON f.id = r.flat_id WHERE u.username = :u"
+                ),
+                {'u': bill_info['username']},
+            ).fetchone()
+            if not resident:
+                print(f"WARNING: skipping bill {bill_info['bill_number']} - resident {bill_info['username']} not linked to a flat")
+                continue
+            category = conn.execute(
+                text("SELECT id FROM bill_categories WHERE name = :name"), {'name': bill_info['category']}
+            ).fetchone()
+            if not category:
+                print(f"WARNING: skipping bill {bill_info['bill_number']} - category {bill_info['category']} not found")
+                continue
+            user_id, flat_id, resident_type, flat_number = resident
+            recipient_role = 'Owner' if resident_type == 'Owner' else 'Tenant'
+            issue_date = date.today()
+            due_date = issue_date + timedelta(days=10)
+            result = conn.execute(
+                text(
+                    "INSERT INTO bills (bill_number, flat_id, category_id, title, description, billing_period, "
+                    "total_amount, assigned_to, split_type, issue_date, due_date, status, late_fee_type, "
+                    "late_fee_rate, is_recurring, created_by_user_id) "
+                    "VALUES (:bill_number, :flat_id, :category_id, :title, :description, :billing_period, "
+                    ":total_amount, :assigned_to, 'None', :issue_date, :due_date, 'Unpaid', 'None', 0.00, 0, :created_by)"
+                ),
+                {
+                    'bill_number': bill_info['bill_number'], 'flat_id': flat_id, 'category_id': category[0],
+                    'title': bill_info['title'], 'description': bill_info['description'],
+                    'billing_period': bill_info['billing_period'], 'total_amount': bill_info['amount'],
+                    'assigned_to': recipient_role, 'issue_date': issue_date, 'due_date': due_date,
+                    'created_by': admin_id,
+                },
+            )
+            bill_id = result.lastrowid
+            conn.execute(
+                text(
+                    "INSERT INTO bill_allocations (bill_id, user_id, recipient_role, allocated_amount, "
+                    "allocated_percentage, amount_paid, status, notes) "
+                    "VALUES (:bill_id, :user_id, :recipient_role, :amount, 100.00, 0.00, 'Unpaid', :notes)"
+                ),
+                {
+                    'bill_id': bill_id, 'user_id': user_id, 'recipient_role': recipient_role,
+                    'amount': bill_info['amount'], 'notes': f'100% assigned to {recipient_role}',
+                },
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO billing_notifications (user_id, bill_id, title, message, notification_type) "
+                    "VALUES (:user_id, :bill_id, 'New Bill Issued', :message, 'Bill Generated')"
+                ),
+                {
+                    'user_id': user_id, 'bill_id': bill_id,
+                    'message': (
+                        f"A new bill '{bill_info['title']}' for Rs.{bill_info['amount']:.2f} has been issued for "
+                        f"Flat {flat_number}. Due date: {due_date.strftime('%d-%b-%Y')}."
+                    ),
+                },
+            )
+            created_bills += 1
+            print(f"Bill {bill_info['bill_number']} created for {bill_info['username']} (Flat {flat_number}, Rs.{bill_info['amount']:.2f}).")
+
+        bill_total = conn.execute(text("SELECT COUNT(*) FROM bills")).scalar()
+        print(f"Demo bills: {bill_total} total ({created_bills} added).")
 
         # Summary
         print("\n=== Demo accounts (login at /auth/login) ===")

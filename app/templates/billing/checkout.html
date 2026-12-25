@@ -1,403 +1,1020 @@
 {% extends "layouts/base.html" %}
 
-{% block title %}Checkout - Bill #{{ bill.bill_number }} | SocietyConnect{% endblock %}
+{% block title %}Secure Checkout - Bill #{{ bill.bill_number }} | SocietyConnect{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/payment-wall.css') }}">
+{% endblock %}
+
+{% macro mini_icon(name) -%}
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+{%- if name == 'lock' -%}
+<rect x="4" y="10.5" width="16" height="10.5" rx="2.5"></rect><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"></path><path d="M12 15v2.5"></path>
+{%- elif name == 'shield' -%}
+<path d="M12 3 4.5 6v5.5c0 4.5 3.2 7.9 7.5 9.5 4.3-1.6 7.5-5 7.5-9.5V6L12 3Z"></path><path d="m8.8 12 2.2 2.2 4.2-4.4"></path>
+{%- elif name == 'check' -%}
+<path d="m4.5 12.5 5 5 10-11"></path>
+{%- elif name == 'info' -%}
+<circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5"></path><path d="M12 7.5h.01"></path>
+{%- elif name == 'warning' -%}
+<path d="M10.3 4.2 2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0Z"></path><path d="M12 9v4.5"></path><path d="M12 16.8h.01"></path>
+{%- elif name == 'arrow-left' -%}
+<path d="M19 12H5"></path><path d="m11 18-6-6 6-6"></path>
+{%- elif name == 'external' -%}
+<path d="M14 4h6v6"></path><path d="M20 4 10 14"></path><path d="M19 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-12A1.5 1.5 0 0 1 4 18.5v-12A1.5 1.5 0 0 1 5.5 5H10"></path>
+{%- elif name == 'copy' -%}
+<rect x="8" y="8" width="11" height="12" rx="2"></rect><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h2"></path>
+{%- elif name == 'bank' -%}
+<path d="M3 9.5 12 4l9 5.5"></path><path d="M5.5 10v7M9.5 10v7M14.5 10v7M18.5 10v7"></path><path d="M3 20h18"></path>
+{%- elif name == 'clock' -%}
+<circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3.5 2"></path>
+{%- endif -%}
+</svg>
+{%- endmacro %}
+
+{% macro method_icon(key) -%}
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+{%- if key == 'UPI' -%}
+<rect x="6" y="2.5" width="12" height="19" rx="2.6"></rect><path d="M9.5 6.8h5"></path><path d="M12 17.2v-5.4"></path><path d="m9.7 14.1 2.3-2.3 2.3 2.3"></path><path d="M10 19.3h4"></path>
+{%- elif key == 'Credit Card' -%}
+<rect x="2.5" y="5" width="19" height="14" rx="2.6"></rect><path d="M2.5 9.4h19"></path><path d="M6.5 15h4"></path><path d="M16 15h2"></path>
+{%- elif key == 'Debit Card' -%}
+<rect x="2.5" y="5" width="19" height="14" rx="2.6"></rect><path d="M2.5 9.4h19"></path><path d="M6.5 14.5h3"></path><path d="M13 17v-5m0 0-2 2m2-2 2 2"></path>
+{%- elif key == 'Net Banking' -%}
+<path d="M3 9.5 12 4l9 5.5"></path><path d="M5.5 10v7M9.5 10v7M14.5 10v7M18.5 10v7"></path><path d="M3 20h18"></path><path d="M8.5 13.5h7"></path>
+{%- elif key == 'Digital Wallet' -%}
+<path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6.5A2.5 2.5 0 0 1 4 16.5v-9Z"></path><path d="M4 8.5h16"></path><path d="M15 11.5h5v4h-5a2 2 0 0 1 0-4Z"></path>
+{%- elif key == 'Bank Transfer' -%}
+<path d="M3 9.5 12 4l9 5.5"></path><path d="M5.5 10v7M18.5 10v7"></path><path d="M3 20h18"></path><path d="M8.5 13.5h7"></path><path d="m13.3 11.3 2.2 2.2-2.2 2.2"></path>
+{%- elif key == 'Cheque' -%}
+<rect x="3" y="5" width="18" height="14" rx="2.4"></rect><path d="M7 9.5h6"></path><path d="M7 13h4"></path><path d="m14.5 15.5 2.2-2.2 2.2 2.2"></path><path d="M16.7 13.3v4.7"></path>
+{%- elif key == 'Cash' -%}
+<rect x="2.5" y="6" width="19" height="12" rx="2.4"></rect><circle cx="12" cy="12" r="2.6"></circle><path d="M6 12h.01"></path><path d="M18 12h.01"></path>
+{%- endif -%}
+</svg>
+{%- endmacro %}
 
 {% block content %}
-<div class="content-body" style="padding: 24px; max-width: 1000px; margin: 0 auto; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
-    <!-- Navigation & Header -->
-    <div style="margin-bottom: 24px;">
-        <a href="{{ url_for('billing.allocation_detail', allocation_id=allocation.id) }}" style="color: #64748b; text-decoration: none; font-size: 0.875rem; display: inline-flex; align-items: center; gap: 6px; margin-bottom: 8px;">
-            &larr; Back to Bill Details
-        </a>
-        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
-            <div>
-                <h1 style="font-size: 1.6rem; font-weight: 800; color: #0f172a; margin: 0; display: flex; align-items: center; gap: 10px;">
-                    <span>Secure Checkout</span>
-                    <span style="font-size: 0.75rem; font-weight: 700; color: #059669; background: #ecfdf5; border: 1px solid #a7f3d0; padding: 3px 8px; border-radius: 999px;">
-                        🔒 256-Bit SSL Encrypted
-                    </span>
-                </h1>
-                <p style="color: #64748b; font-size: 0.875rem; margin: 4px 0 0 0;">
-                    Complete online payment for <strong>{{ bill.title }}</strong> (Bill #{{ bill.bill_number }})
-                </p>
-            </div>
-            <div>
-                <span style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem; color: #475569; background: #f8fafc; border: 1px solid #e2e8f0; padding: 6px 12px; border-radius: 8px;">
-                    Flat <strong>{{ bill.flat.flat_number if bill.flat else 'N/A' }}</strong> &bull; {{ allocation.party_type }} Share
-                </span>
-            </div>
+<div class="pw-page" id="checkoutPage" data-gateway-configured="{{ 'true' if is_configured else 'false' }}" data-allocation-id="{{ allocation.id }}">
+    <a class="pw-back" href="{{ url_for('billing.allocation_detail', allocation_id=allocation.id) }}">
+        {{ mini_icon('arrow-left') }} Back to Bill Details
+    </a>
+
+    <div class="pw-header">
+        <div>
+            <h1 class="pw-title">
+                Secure Checkout
+                <span class="pw-badge">{{ mini_icon('lock') }} 256-Bit SSL Encrypted</span>
+            </h1>
+            <p class="pw-subtitle">
+                Complete your payment for <strong>{{ bill.title }}</strong> (Bill #{{ bill.bill_number }})
+            </p>
+        </div>
+        <div class="pw-flat-pill">
+            Flat <strong>{{ bill.flat.flat_number if bill.flat else 'N/A' }}</strong>
+            &bull; {{ allocation.party_type }} Share
         </div>
     </div>
 
-    <!-- Error/Notice Alert Box -->
-    <div id="alertBox" style="display: none; padding: 14px 18px; border-radius: 10px; margin-bottom: 20px; font-size: 0.9rem; font-weight: 500;"></div>
+    <div id="alertBox" class="pw-alert" role="alert"></div>
 
-    {% if not is_configured %}
-    <div style="background: #fffbeb; border: 1px solid #fde68a; color: #92400e; padding: 14px 18px; border-radius: 10px; margin-bottom: 24px; font-size: 0.875rem; display: flex; align-items: center; gap: 10px;">
-        <span style="font-size: 1.25rem;">⚠️</span>
+    {% if is_configured %}
+    <div class="pw-banner pw-banner--ok">
+        {{ mini_icon('shield') }}
         <div>
-            <strong>Gateway Notice (Test / Sandbox Mode):</strong> Razorpay API keys are currently running in development/test credentials. Transactions processed will use test payment methods.
+            <strong>Secure gateway active.</strong>
+            Choose UPI, card, net banking or wallet to pay instantly through Razorpay. Offline methods are also available below.
+        </div>
+    </div>
+    {% else %}
+    <div class="pw-banner pw-banner--warn">
+        {{ mini_icon('info') }}
+        <div>
+            <strong>Payment Wall is in verification mode.</strong>
+            Razorpay gateway keys are not configured on this server yet, so online methods are recorded as
+            &ldquo;Pending Verification&rdquo; instead of instant capture. UPI, bank transfer, cheque and cash work now &mdash;
+            the society admin verifies each payment and issues your official receipt.
         </div>
     </div>
     {% endif %}
 
-    <div style="display: grid; grid-template-columns: 1.4fr 1fr; gap: 24px; align-items: start;">
-        <!-- Left Column: Bill Breakdown & Payment Amount -->
-        <div style="display: flex; flex-direction: column; gap: 20px;">
-            <!-- Bill Summary Card -->
-            <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 22px; box-shadow: 0 1px 3px rgba(0,0,0,0.04);">
-                <h2 style="font-size: 1.1rem; font-weight: 700; color: #0f172a; margin: 0 0 16px 0; border-bottom: 1px solid #f1f5f9; padding-bottom: 10px;">
-                    Bill & Allocation Breakdown
-                </h2>
-                
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; font-size: 0.85rem;">
+    <div class="pw-layout">
+        <!-- Left column: bill breakdown, amount choice, accepted methods -->
+        <div class="pw-stack">
+            <div class="pw-card">
+                <h2 class="pw-card__title">Bill &amp; Allocation Breakdown</h2>
+
+                <div class="pw-breakdown">
                     <div>
-                        <span style="color: #64748b;">Bill Number:</span>
-                        <div style="font-weight: 700; color: #1e293b;">{{ bill.bill_number }}</div>
+                        <span class="pw-breakdown__label">Bill Number</span>
+                        <span class="pw-breakdown__value">{{ bill.bill_number }}</span>
                     </div>
                     <div>
-                        <span style="color: #64748b;">Category:</span>
-                        <div style="font-weight: 700; color: #1e293b;">{{ bill.category.name if bill.category else 'General' }}</div>
+                        <span class="pw-breakdown__label">Category</span>
+                        <span class="pw-breakdown__value">{{ bill.category.name if bill.category else 'General' }}</span>
                     </div>
                     <div>
-                        <span style="color: #64748b;">Billing Period:</span>
-                        <div style="font-weight: 600; color: #334155;">{{ bill.billing_period }}</div>
+                        <span class="pw-breakdown__label">Billing Period</span>
+                        <span class="pw-breakdown__value">{{ bill.billing_period or 'N/A' }}</span>
                     </div>
                     <div>
-                        <span style="color: #64748b;">Due Date:</span>
-                        <div style="font-weight: 600; color: {{ '#dc2626' if bill.is_overdue else '#334155' }};">
-                            {{ bill.due_date.strftime('%d %b %Y') }}
-                            {% if bill.is_overdue %}<span style="font-size: 0.75rem; font-weight: 700;">(Overdue)</span>{% endif %}
-                        </div>
+                        <span class="pw-breakdown__label">Due Date</span>
+                        <span class="pw-breakdown__value {% if bill.is_overdue %}pw-breakdown__value--overdue{% endif %}">
+                            {{ bill.due_date.strftime('%d %b %Y') }}{% if bill.is_overdue %} (Overdue){% endif %}
+                        </span>
                     </div>
                 </div>
 
-                <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px; margin-top: 8px;">
-                    <table style="width: 100%; border-collapse: collapse; font-size: 0.875rem;">
+                <div class="pw-amount-box">
+                    <table class="pw-amount-table">
                         <tbody>
                             <tr>
-                                <td style="padding: 6px 0; color: #475569;">Allocated Share:</td>
-                                <td style="padding: 6px 0; text-align: right; font-weight: 600; color: #1e293b;">₹{{ "%.2f"|format(allocation.allocated_amount) }}</td>
+                                <td>Allocated Share</td>
+                                <td>₹{{ "%.2f"|format(allocation.allocated_amount) }}</td>
                             </tr>
                             {% if allocation.late_fee_amount > 0 %}
                             <tr>
-                                <td style="padding: 6px 0; color: #dc2626;">Late Fee Applied:</td>
-                                <td style="padding: 6px 0; text-align: right; font-weight: 600; color: #dc2626;">+ ₹{{ "%.2f"|format(allocation.late_fee_amount) }}</td>
+                                <td>Late Fee Applied</td>
+                                <td style="color: #c0392b;">+ ₹{{ "%.2f"|format(allocation.late_fee_amount) }}</td>
                             </tr>
                             {% endif %}
                             {% if allocation.paid_amount > 0 %}
                             <tr>
-                                <td style="padding: 6px 0; color: #059669;">Less Amount Already Paid:</td>
-                                <td style="padding: 6px 0; text-align: right; font-weight: 600; color: #059669;">- ₹{{ "%.2f"|format(allocation.paid_amount) }}</td>
+                                <td>Less Amount Already Paid</td>
+                                <td style="color: #1c7a44;">- ₹{{ "%.2f"|format(allocation.paid_amount) }}</td>
                             </tr>
                             {% endif %}
-                            <tr style="border-top: 1px dashed #cbd5e1;">
-                                <td style="padding: 10px 0 4px 0; font-weight: 800; color: #0f172a; font-size: 0.95rem;">Outstanding Balance Due:</td>
-                                <td style="padding: 10px 0 4px 0; text-align: right; font-weight: 800; color: #0f172a; font-size: 1.1rem;">₹{{ "%.2f"|format(allocation.balance_due) }}</td>
+                            <tr class="pw-amount-table__total">
+                                <td>Outstanding Balance Due</td>
+                                <td>₹{{ "%.2f"|format(allocation.balance_due) }}</td>
                             </tr>
                         </tbody>
                     </table>
                 </div>
             </div>
 
-            <!-- Amount to Pay Selection -->
-            <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 22px; box-shadow: 0 1px 3px rgba(0,0,0,0.04);">
-                <h2 style="font-size: 1.1rem; font-weight: 700; color: #0f172a; margin: 0 0 14px 0;">
-                    Choose Payment Amount
-                </h2>
+            <div class="pw-card">
+                <h2 class="pw-card__title">Choose Payment Amount</h2>
 
-                <div style="display: flex; flex-direction: column; gap: 12px;">
-                    <!-- Option 1: Full Outstanding Balance -->
-                    <label style="display: flex; align-items: center; justify-content: space-between; border: 2px solid #2563eb; background: #eff6ff; padding: 14px 18px; border-radius: 10px; cursor: pointer; transition: all 0.15s;" id="labelFullAmount">
-                        <div style="display: flex; align-items: center; gap: 10px;">
-                            <input type="radio" name="paymentOption" id="optFull" value="full" checked onchange="handlePaymentOptionChange()" style="width: 18px; height: 18px; accent-color: #2563eb;">
-                            <div>
-                                <div style="font-weight: 700; color: #1e293b; font-size: 0.95rem;">Pay Full Balance</div>
-                                <div style="font-size: 0.8rem; color: #64748b;">Clear the complete outstanding balance now</div>
-                            </div>
-                        </div>
-                        <div style="font-size: 1.15rem; font-weight: 800; color: #2563eb;">
-                            ₹{{ "%.2f"|format(allocation.balance_due) }}
-                        </div>
-                    </label>
+                <div class="pw-amount-options">
+                    <div class="pw-amount-option is-selected" id="labelFullAmount">
+                        <label class="pw-amount-option__row" for="optFull">
+                            <span class="pw-amount-option__lead">
+                                <input type="radio" name="paymentOption" id="optFull" value="full" checked onchange="handlePaymentOptionChange()">
+                                <span>
+                                    <span class="pw-amount-option__title">Pay Full Balance</span>
+                                    <span class="pw-amount-option__desc">Clear the complete outstanding balance now</span>
+                                </span>
+                            </span>
+                            <span class="pw-amount-option__value">₹{{ "%.2f"|format(allocation.balance_due) }}</span>
+                        </label>
+                    </div>
 
-                    <!-- Option 2: Partial Amount -->
-                    <label style="display: flex; flex-direction: column; border: 1px solid #cbd5e1; background: #ffffff; padding: 14px 18px; border-radius: 10px; cursor: pointer; transition: all 0.15s;" id="labelPartialAmount">
-                        <div style="display: flex; align-items: center; justify-content: space-between;">
-                            <div style="display: flex; align-items: center; gap: 10px;">
-                                <input type="radio" name="paymentOption" id="optPartial" value="partial" onchange="handlePaymentOptionChange()" style="width: 18px; height: 18px; accent-color: #2563eb;">
-                                <div>
-                                    <div style="font-weight: 700; color: #1e293b; font-size: 0.95rem;">Pay Other / Partial Amount</div>
-                                    <div style="font-size: 0.8rem; color: #64748b;">Specify an instalment (Min ₹1.00 &bull; Max ₹{{ "%.2f"|format(allocation.balance_due) }})</div>
-                                </div>
+                    <div class="pw-amount-option" id="labelPartialAmount">
+                        <label class="pw-amount-option__row" for="optPartial">
+                            <span class="pw-amount-option__lead">
+                                <input type="radio" name="paymentOption" id="optPartial" value="partial" onchange="handlePaymentOptionChange()">
+                                <span>
+                                    <span class="pw-amount-option__title">Pay Other / Partial Amount</span>
+                                    <span class="pw-amount-option__desc">Specify an instalment (Min ₹1.00 &bull; Max ₹{{ "%.2f"|format(allocation.balance_due) }})</span>
+                                </span>
+                            </span>
+                        </label>
+                        <div class="pw-partial-box" id="partialInputWrapper">
+                            <div class="pw-partial-box__field">
+                                <span>₹</span>
+                                <input type="number" id="customAmountInput" step="0.01" min="1.00" max="{{ allocation.balance_due }}" placeholder="0.00" inputmode="decimal" oninput="updateCustomAmount()" aria-label="Partial payment amount">
                             </div>
+                            <div class="pw-partial-error" id="customAmountError"></div>
                         </div>
-                        <div id="partialInputWrapper" style="display: none; margin-top: 12px; padding-left: 28px;">
-                            <div style="position: relative; max-width: 240px;">
-                                <span style="position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-weight: 700; color: #64748b;">₹</span>
-                                <input type="number" id="customAmountInput" step="0.01" min="1.00" max="{{ allocation.balance_due }}" placeholder="0.00" oninput="updateCustomAmount()" style="width: 100%; padding: 8px 12px 8px 28px; border: 1px solid #94a3b8; border-radius: 6px; font-size: 1rem; font-weight: 700; font-family: monospace;">
-                            </div>
-                            <div id="customAmountError" style="color: #dc2626; font-size: 0.75rem; margin-top: 4px; display: none;"></div>
-                        </div>
-                    </label>
+                    </div>
                 </div>
             </div>
 
-            <!-- Supported Gateways & Methods -->
-            <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px;">
-                <h3 style="font-size: 0.9rem; font-weight: 700; color: #475569; text-transform: uppercase; margin: 0 0 12px 0;">
-                    Supported Payment Options
-                </h3>
-                <div style="display: flex; flex-wrap: wrap; gap: 8px;">
-                    <div style="background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 6px; padding: 6px 12px; font-size: 0.8rem; font-weight: 600; color: #334155; display: inline-flex; align-items: center; gap: 6px;">
-                        <span>⚡</span> UPI (GPay, PhonePe, Paytm, BHIM)
-                    </div>
-                    <div style="background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 6px; padding: 6px 12px; font-size: 0.8rem; font-weight: 600; color: #334155; display: inline-flex; align-items: center; gap: 6px;">
-                        <span>💳</span> Credit & Debit Cards (Visa, Mastercard, RuPay)
-                    </div>
-                    <div style="background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 6px; padding: 6px 12px; font-size: 0.8rem; font-weight: 600; color: #334155; display: inline-flex; align-items: center; gap: 6px;">
-                        <span>🏦</span> Net Banking (50+ Indian Banks)
-                    </div>
-                    <div style="background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 6px; padding: 6px 12px; font-size: 0.8rem; font-weight: 600; color: #334155; display: inline-flex; align-items: center; gap: 6px;">
-                        <span>👛</span> Wallets (Amazon Pay, Mobikwik)
-                    </div>
+            <div class="pw-card">
+                <h2 class="pw-card__title">Accepted Payment Methods</h2>
+                <div class="pw-chip-grid">
+                    {% for method in payment_methods %}
+                    <span class="pw-chip">{{ method_icon(method.key) }} {{ method.label }}</span>
+                    {% endfor %}
                 </div>
+                <p class="pw-chip-note">
+                    Tap <strong>Pay Now</strong> to open the Payment Wall and choose any of these methods.
+                    All payments are posted to this bill allocation and tracked on your ledger.
+                </p>
             </div>
         </div>
 
-        <!-- Right Column: Checkout Summary & Pay Button -->
-        <div style="position: sticky; top: 20px; display: flex; flex-direction: column; gap: 16px;">
-            <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 12px; padding: 24px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);">
-                <div style="font-size: 0.85rem; font-weight: 700; color: #64748b; text-transform: uppercase;">Payment Summary</div>
-                
-                <div style="margin: 16px 0; border-top: 1px solid #f1f5f9; padding-top: 14px;">
-                    <div style="display: flex; justify-content: space-between; font-size: 0.9rem; color: #475569; margin-bottom: 8px;">
-                        <span>Subtotal:</span>
-                        <span id="displaySubtotal" style="font-weight: 600;">₹{{ "%.2f"|format(allocation.balance_due) }}</span>
+        <!-- Right column: payment summary -->
+        <div class="pw-sidebar">
+            <div class="pw-summary-card">
+                <div class="pw-summary-eyebrow">Payment Summary</div>
+
+                <div class="pw-summary-rows">
+                    <div class="pw-summary-row">
+                        <span>Subtotal</span>
+                        <strong id="displaySubtotal">₹{{ "%.2f"|format(allocation.balance_due) }}</strong>
                     </div>
-                    <div style="display: flex; justify-content: space-between; font-size: 0.9rem; color: #475569; margin-bottom: 8px;">
-                        <span>Platform / Gateway Fee:</span>
-                        <span style="font-weight: 600; color: #059669;">₹0.00 (Free)</span>
-                    </div>
-                    <div style="border-top: 1px dashed #cbd5e1; margin-top: 10px; padding-top: 12px; display: flex; justify-content: space-between; align-items: baseline;">
-                        <span style="font-weight: 800; color: #0f172a; font-size: 1rem;">Total Payable:</span>
-                        <span id="displayTotalPayable" style="font-weight: 900; color: #2563eb; font-size: 1.45rem;">₹{{ "%.2f"|format(allocation.balance_due) }}</span>
+                    <div class="pw-summary-row">
+                        <span>Platform / Gateway Fee</span>
+                        <strong class="pw-free">₹0.00 (Free)</strong>
                     </div>
                 </div>
 
-                <!-- Pay Button -->
-                <button id="payNowBtn" onclick="initiatePayment()" style="width: 100%; padding: 14px; background: #2563eb; color: #ffffff; border: none; border-radius: 8px; font-size: 1rem; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; transition: background 0.15s; box-shadow: 0 2px 4px rgba(37,99,235,0.2);">
-                    <span id="payBtnIcon">🔒</span>
-                    <span id="payBtnText">Pay Now with Razorpay</span>
-                    <span id="payBtnSpinner" style="display: none;">⏳ Processing...</span>
+                <div class="pw-summary-total">
+                    <span>Total Payable</span>
+                    <span id="displayTotalPayable">₹{{ "%.2f"|format(allocation.balance_due) }}</span>
+                </div>
+
+                <button type="button" class="pw-pay-btn" id="openPaymentWallBtn" onclick="openPaymentWall()">
+                    {{ mini_icon('lock') }} Pay Now &middot; Open Payment Wall
                 </button>
 
-                <div style="margin-top: 12px; text-align: center;">
-                    <a href="{{ url_for('billing.allocation_detail', allocation_id=allocation.id) }}" style="color: #64748b; text-decoration: none; font-size: 0.85rem; font-weight: 500;">
-                        Cancel and return
-                    </a>
-                </div>
+                <a class="pw-cancel-link" href="{{ url_for('billing.allocation_detail', allocation_id=allocation.id) }}">
+                    Cancel and return
+                </a>
 
-                <!-- Trust Badges -->
-                <div style="margin-top: 20px; padding-top: 16px; border-top: 1px solid #f1f5f9; display: flex; flex-direction: column; gap: 8px; font-size: 0.75rem; color: #64748b;">
-                    <div style="display: flex; align-items: center; gap: 8px;">
-                        <span style="color: #059669; font-weight: bold;">✓</span> 100% Secure PCI-DSS Level 1 compliant gateway
-                    </div>
-                    <div style="display: flex; align-items: center; gap: 8px;">
-                        <span style="color: #059669; font-weight: bold;">✓</span> Instant digital receipt generated upon completion
-                    </div>
-                    <div style="display: flex; align-items: center; gap: 8px;">
-                        <span style="color: #059669; font-weight: bold;">✓</span> Zero storage of sensitive card or UPI PIN credentials
-                    </div>
+                <div class="pw-trust">
+                    <div class="pw-trust__item">{{ mini_icon('shield') }} <span>100% secure, encrypted checkout flow</span></div>
+                    <div class="pw-trust__item">{{ mini_icon('check') }} <span>Digital receipt issued after payment is verified</span></div>
+                    <div class="pw-trust__item">{{ mini_icon('lock') }} <span>No card or UPI PIN credentials are stored by SocietyConnect</span></div>
                 </div>
             </div>
 
-            <div style="text-align: center;">
-                <span style="font-size: 0.75rem; color: #94a3b8;">
-                    Powered by <strong>Razorpay Payment Suite</strong>
-                </span>
+            <div class="pw-powered">
+                Powered by <strong>Razorpay Payment Suite</strong> &amp; SocietyConnect
+            </div>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         Payment Wall overlay (full-screen payment method wall)
+         ===================================================================== -->
+    <div id="paymentWall" class="pw-wall" aria-hidden="true">
+        <div class="pw-wall__backdrop" onclick="closePaymentWall()"></div>
+        <div class="pw-wall__dialog" role="dialog" aria-modal="true" aria-labelledby="paymentWallTitle">
+            <div class="pw-wall__header">
+                <div class="pw-wall__brand">
+                    <div class="pw-wall__lock">{{ mini_icon('lock') }}</div>
+                    <div>
+                        <h2 class="pw-wall__title" id="paymentWallTitle">SocietyConnect Payment Wall</h2>
+                        <p class="pw-wall__sub">Choose a payment method &middot; {{ bill.title }} &middot; Bill #{{ bill.bill_number }}</p>
+                    </div>
+                </div>
+                <button type="button" class="pw-wall__close" onclick="closePaymentWall()" aria-label="Close Payment Wall">&times;</button>
+            </div>
+
+            <div class="pw-wall__body">
+                <!-- Wall summary -->
+                <aside class="pw-wall__aside">
+                    <div class="pw-aside-bill">
+                        <strong>{{ bill.title }}</strong>
+                        <span>#{{ bill.bill_number }} &middot; Flat {{ bill.flat.flat_number if bill.flat else 'N/A' }} &middot; {{ allocation.party_type }} share</span>
+                    </div>
+
+                    <div class="pw-aside-amount">
+                        <div class="pw-aside-label">Amount to pay</div>
+                        <div class="pw-aside-amount__value" id="wallAmountDisplay">₹{{ "%.2f"|format(allocation.balance_due) }}</div>
+                        <small>Balance due: ₹{{ "%.2f"|format(allocation.balance_due) }}</small>
+                    </div>
+
+                    <div class="pw-aside-rows">
+                        <div class="pw-aside-row">
+                            <span>Paying as</span>
+                            <span>{{ user.username if user else current_user.username }}</span>
+                        </div>
+                        <div class="pw-aside-row">
+                            <span>Due date</span>
+                            <span>{{ bill.due_date.strftime('%d %b %Y') }}</span>
+                        </div>
+                        <div class="pw-aside-row">
+                            <span>Selected method</span>
+                            <span id="wallMethodSummary">UPI / QR</span>
+                        </div>
+                        <div class="pw-aside-row">
+                            <span>Processing</span>
+                            <span><span class="pw-mode-badge pw-mode-badge--verify" id="wallModeBadge">Pending verification</span></span>
+                        </div>
+                    </div>
+
+                    <p class="pw-aside-note" id="wallAsideNote">
+                        This payment is recorded as Pending Verification. The society admin verifies it and then an
+                        official digital receipt is issued to your account.
+                    </p>
+                </aside>
+
+                <!-- Wall main -->
+                <div class="pw-wall__main">
+                    <div id="wallAlert" class="pw-wall__alert" role="alert"></div>
+
+                    <span class="pw-section-label">Select payment method</span>
+                    <div class="pw-method-grid" id="methodGrid">
+                        {% for method in payment_methods %}
+                        <button type="button"
+                                class="pw-method{% if loop.first %} is-active{% endif %}"
+                                data-method="{{ method.key }}"
+                                aria-pressed="{{ 'true' if loop.first else 'false' }}"
+                                onclick="selectMethod('{{ method.key }}')">
+                            <span class="pw-method__icon">{{ method_icon(method.key) }}</span>
+                            <span class="pw-method__text">
+                                <strong>{{ method.label }}</strong>
+                                <small>{{ method.subtitle }}</small>
+                            </span>
+                            <span class="pw-method__tag{% if method.category == 'online' %} pw-method__tag--online{% endif %}">
+                                {{ 'Online' if method.category == 'online' else 'Offline' }}
+                            </span>
+                        </button>
+                        {% endfor %}
+                    </div>
+
+                    <!-- Razorpay gateway panel: online methods when gateway keys exist -->
+                    <div id="gatewayPanel" class="pw-gateway-box" hidden>
+                        <div class="pw-panel__head">
+                            <h3 class="pw-panel__title" id="gatewayPanelTitle">Continue securely with Razorpay</h3>
+                            <p class="pw-panel__desc" id="gatewayPanelDesc">You will be taken to Razorpay's secure checkout to finish this payment.</p>
+                        </div>
+
+                        <div class="pw-note pw-note--info">
+                            {{ mini_icon('shield') }}
+                            <span>You will complete the payment on Razorpay&rsquo;s PCI-DSS compliant checkout. SocietyConnect never sees or stores your card or UPI PIN credentials.</span>
+                        </div>
+
+                        <ul class="pw-gateway-list">
+                            <li>{{ mini_icon('check') }} Instant confirmation</li>
+                            <li>{{ mini_icon('check') }} Official receipt on success</li>
+                            <li>{{ mini_icon('check') }} 256-bit encrypted</li>
+                        </ul>
+
+                        <div class="pw-form-actions">
+                            <span class="pw-form-hint">Prefer cash, cheque or a bank transfer? Pick that method above instead.</span>
+                            <button type="button" class="pw-btn pw-btn--primary" id="gatewayPayBtn" onclick="payWithRazorpay()">
+                                <span id="gatewayPaySpinner" class="pw-spinner" style="display: none;"></span>
+                                <span id="gatewayPayBtnText">Continue to Razorpay</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Manual / verification form -->
+                    <form id="manualPaymentForm"
+                          method="POST"
+                          action="{{ url_for('billing.submit_allocation_payment', allocation_id=allocation.id) }}"
+                          enctype="multipart/form-data">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="amount" id="wallAmountInput" value="{{ '%.2f'|format(allocation.balance_due) }}">
+                        <input type="hidden" name="payment_method" id="wallMethodInput" value="UPI">
+
+                        <!-- 1. UPI -->
+                        <div class="pw-panel" data-method-panel="UPI">
+                            <div class="pw-panel__head">
+                                <h3 class="pw-panel__title">Pay via UPI</h3>
+                                <p class="pw-panel__desc">
+                                    Pay from any UPI app (GPay, PhonePe, Paytm, BHIM, CRED) using the society UPI ID or
+                                    the &ldquo;Open UPI App&rdquo; button below with the amount pre-filled.
+                                </p>
+                            </div>
+
+                            {% if not is_configured %}
+                            <div class="pw-note pw-note--warn">
+                                {{ mini_icon('warning') }}
+                                <span>Razorpay is not configured, so this UPI payment will be submitted for admin verification. Enter the UTR from your UPI app after paying.</span>
+                            </div>
+                            {% endif %}
+
+                            <div class="pw-detail-box">
+                                <div class="pw-detail-box__title">Society UPI ID</div>
+                                <div class="pw-copy-row">
+                                    <code class="pw-code">{{ payment_details.upi_id }}</code>
+                                    <button type="button" class="pw-copy-btn" onclick='copyText({{ payment_details.upi_id|tojson }}, this)'>Copy UPI ID</button>
+                                    <a class="pw-upi-link" id="upiDeepLink"
+                                       href="#"
+                                       data-upi-id="{{ payment_details.upi_id }}"
+                                       data-society-name="{{ payment_details.society_name }}">
+                                        {{ mini_icon('external') }} Open UPI App with this amount
+                                    </a>
+                                </div>
+                            </div>
+
+                            <div class="pw-form-grid">
+                                <div>
+                                    <label class="form-label" for="upi_id">Your UPI ID <span class="pw-optional">(optional)</span></label>
+                                    <input class="form-control" type="text" id="upi_id" name="upi_id" placeholder="e.g. resident@okhdfcbank" autocomplete="off">
+                                </div>
+                                <div>
+                                    <label class="form-label" for="upi_ref">UPI UTR / 12-digit reference <span class="pw-required">*</span></label>
+                                    <input class="form-control" type="text" id="upi_ref" name="upi_ref" placeholder="e.g. 423456789012" inputmode="numeric" data-required data-field-label="the UPI UTR / reference number">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 2. Credit Card -->
+                        <div class="pw-panel" data-method-panel="Credit Card" hidden>
+                            <div class="pw-panel__head">
+                                <h3 class="pw-panel__title">Pay by Credit Card</h3>
+                                <p class="pw-panel__desc">
+                                    Card payments are processed on Razorpay&rsquo;s encrypted checkout. Visa, Mastercard, RuPay and Amex are supported once gateway keys are active.
+                                </p>
+                            </div>
+                            <div class="pw-note pw-note--warn">
+                                {{ mini_icon('warning') }}
+                                <span><strong>Gateway not active:</strong> do not enter your full card number, expiry or CVV here. If you have already paid by credit card, enter the bank transaction reference from your SMS / statement for admin verification.</span>
+                            </div>
+                            <div class="pw-form-grid">
+                                <div class="pw-field--full">
+                                    <label class="form-label" for="cc_reference">Bank transaction / authorisation reference <span class="pw-required">*</span></label>
+                                    <input class="form-control" type="text" id="cc_reference" name="transaction_reference" placeholder="e.g. 483920 (from bank SMS or statement)" autocomplete="off" data-required data-field-label="the credit card transaction reference">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 3. Debit Card -->
+                        <div class="pw-panel" data-method-panel="Debit Card" hidden>
+                            <div class="pw-panel__head">
+                                <h3 class="pw-panel__title">Pay by Debit Card</h3>
+                                <p class="pw-panel__desc">
+                                    Debit card payments are processed on Razorpay&rsquo;s encrypted checkout. Visa, Mastercard and RuPay debit cards are supported once gateway keys are active.
+                                </p>
+                            </div>
+                            <div class="pw-note pw-note--warn">
+                                {{ mini_icon('warning') }}
+                                <span><strong>Gateway not active:</strong> do not enter your full card number, expiry or CVV here. If you have already paid by debit card, enter the bank transaction reference from your SMS / statement for admin verification.</span>
+                            </div>
+                            <div class="pw-form-grid">
+                                <div class="pw-field--full">
+                                    <label class="form-label" for="dc_reference">Bank transaction / authorisation reference <span class="pw-required">*</span></label>
+                                    <input class="form-control" type="text" id="dc_reference" name="transaction_reference" placeholder="e.g. 738291 (from bank SMS or statement)" autocomplete="off" data-required data-field-label="the debit card transaction reference">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 4. Net Banking -->
+                        <div class="pw-panel" data-method-panel="Net Banking" hidden>
+                            <div class="pw-panel__head">
+                                <h3 class="pw-panel__title">Pay via Net Banking</h3>
+                                <p class="pw-panel__desc">
+                                    Sign in to your bank and authorise the payment. 50+ Indian banks are supported on the gateway.
+                                </p>
+                            </div>
+                            <div class="pw-note pw-note--warn">
+                                {{ mini_icon('warning') }}
+                                <span><strong>Gateway not active:</strong> if you have already transferred through net banking, select your bank and enter the bank reference / UTR for admin verification.</span>
+                            </div>
+                            <div class="pw-form-grid">
+                                <div>
+                                    <label class="form-label" for="nb_bank_name">Your Bank</label>
+                                    <select class="form-select" id="nb_bank_name" name="bank_name">
+                                        <option value="HDFC Bank">HDFC Bank</option>
+                                        <option value="State Bank of India">State Bank of India (SBI)</option>
+                                        <option value="ICICI Bank">ICICI Bank</option>
+                                        <option value="Axis Bank">Axis Bank</option>
+                                        <option value="Kotak Mahindra Bank">Kotak Mahindra Bank</option>
+                                        <option value="Punjab National Bank">Punjab National Bank</option>
+                                        <option value="Bank of Baroda">Bank of Baroda</option>
+                                        <option value="Canara Bank">Canara Bank</option>
+                                        <option value="Union Bank of India">Union Bank of India</option>
+                                        <option value="IndusInd Bank">IndusInd Bank</option>
+                                        <option value="Yes Bank">Yes Bank</option>
+                                        <option value="Federal Bank">Federal Bank</option>
+                                        <option value="IDBI Bank">IDBI Bank</option>
+                                        <option value="Bank of India">Bank of India</option>
+                                        <option value="Central Bank of India">Central Bank of India</option>
+                                        <option value="Indian Bank">Indian Bank</option>
+                                        <option value="RBL Bank">RBL Bank</option>
+                                        <option value="Standard Chartered Bank">Standard Chartered Bank</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="form-label" for="nb_bank_ref">Bank transaction reference / UTR <span class="pw-required">*</span></label>
+                                    <input class="form-control" type="text" id="nb_bank_ref" name="bank_ref" placeholder="e.g. NB784930129" autocomplete="off" data-required data-field-label="the bank transaction reference / UTR">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 5. Digital Wallet -->
+                        <div class="pw-panel" data-method-panel="Digital Wallet" hidden>
+                            <div class="pw-panel__head">
+                                <h3 class="pw-panel__title">Pay from a Wallet</h3>
+                                <p class="pw-panel__desc">
+                                    Pay from a supported prepaid wallet balance. Wallet payments are instant once the Razorpay gateway is active.
+                                </p>
+                            </div>
+                            <div class="pw-note pw-note--warn">
+                                {{ mini_icon('warning') }}
+                                <span><strong>Gateway not active:</strong> record a wallet payment you have already made so the admin can verify it.</span>
+                            </div>
+                            <div class="pw-form-grid">
+                                <div>
+                                    <label class="form-label" for="wallet_name">Wallet Provider</label>
+                                    <select class="form-select" id="wallet_name" name="wallet_name">
+                                        <option value="Amazon Pay">Amazon Pay</option>
+                                        <option value="Paytm Wallet">Paytm Wallet</option>
+                                        <option value="PhonePe Wallet">PhonePe Wallet</option>
+                                        <option value="MobiKwik">MobiKwik</option>
+                                        <option value="Airtel Money">Airtel Money</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="form-label" for="wallet_phone">Linked mobile number <span class="pw-optional">(optional)</span></label>
+                                    <input class="form-control" type="tel" id="wallet_phone" name="wallet_phone" maxlength="10" placeholder="10-digit mobile number" inputmode="numeric" autocomplete="off">
+                                </div>
+                                <div class="pw-field--full">
+                                    <label class="form-label" for="wallet_reference">Wallet transaction ID <span class="pw-optional">(optional)</span></label>
+                                    <input class="form-control" type="text" id="wallet_reference" name="transaction_reference" placeholder="e.g. WLT-92837465" autocomplete="off">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 6. Bank Transfer -->
+                        <div class="pw-panel" data-method-panel="Bank Transfer" hidden>
+                            <div class="pw-panel__head">
+                                <h3 class="pw-panel__title">Pay by Bank Transfer</h3>
+                                <p class="pw-panel__desc">
+                                    Transfer the amount using NEFT, RTGS or IMPS to the society bank account below, then enter the UTR reference number.
+                                </p>
+                            </div>
+
+                            <div class="pw-detail-box">
+                                <div class="pw-detail-box__title">Official Society Bank Account</div>
+                                <div class="pw-detail-grid">
+                                    <div>
+                                        <span>Beneficiary Name</span>
+                                        <strong>{{ payment_details.society_name }}</strong>
+                                    </div>
+                                    <div>
+                                        <span>Bank &amp; Branch</span>
+                                        <strong>{{ payment_details.bank_name }}</strong>
+                                    </div>
+                                    <div>
+                                        <span>Account Number</span>
+                                        <div class="pw-copy-row">
+                                            <code class="pw-code">{{ payment_details.account_number }}</code>
+                                            <button type="button" class="pw-copy-btn" onclick='copyText({{ payment_details.account_number|tojson }}, this)'>Copy</button>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <span>IFSC Code</span>
+                                        <div class="pw-copy-row">
+                                            <code class="pw-code">{{ payment_details.ifsc }}</code>
+                                            <button type="button" class="pw-copy-btn" onclick='copyText({{ payment_details.ifsc|tojson }}, this)'>Copy</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="pw-form-grid">
+                                <div class="pw-field--full">
+                                    <label class="form-label" for="neft_ref">NEFT / RTGS / IMPS UTR reference number <span class="pw-required">*</span></label>
+                                    <input class="form-control" type="text" id="neft_ref" name="neft_ref" placeholder="e.g. HDFCN26023849102" autocomplete="off" data-required data-field-label="the NEFT / IMPS UTR reference number">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 7. Cheque / DD -->
+                        <div class="pw-panel" data-method-panel="Cheque" hidden>
+                            <div class="pw-panel__head">
+                                <h3 class="pw-panel__title">Pay by Cheque / Demand Draft</h3>
+                                <p class="pw-panel__desc">
+                                    Draw the cheque in favour of <strong>&ldquo;{{ payment_details.society_name }}&rdquo;</strong>, write your flat number and phone on the back, and drop it in the clubhouse drop-box.
+                                </p>
+                            </div>
+
+                            <div class="pw-form-grid">
+                                <div>
+                                    <label class="form-label" for="cheque_number">Cheque / DD number <span class="pw-required">*</span></label>
+                                    <input class="form-control" type="text" id="cheque_number" name="cheque_number" maxlength="10" placeholder="e.g. 000124" autocomplete="off" data-required data-field-label="the cheque / DD number">
+                                </div>
+                                <div>
+                                    <label class="form-label" for="cheque_date">Cheque date <span class="pw-required">*</span></label>
+                                    <input class="form-control" type="date" id="cheque_date" name="cheque_date" data-required data-field-label="the cheque date">
+                                </div>
+                                <div class="pw-field--full">
+                                    <label class="form-label" for="cheque_bank">Issuing bank &amp; branch <span class="pw-required">*</span></label>
+                                    <input class="form-control" type="text" id="cheque_bank" name="cheque_bank" placeholder="e.g. State Bank of India, Indiranagar Branch" autocomplete="off" data-required data-field-label="the issuing bank &amp; branch">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 8. Cash -->
+                        <div class="pw-panel" data-method-panel="Cash" hidden>
+                            <div class="pw-panel__head">
+                                <h3 class="pw-panel__title">Pay Cash at the Counter</h3>
+                                <p class="pw-panel__desc">
+                                    Pay cash directly at the society accounts counter. Office hours: <strong>{{ payment_details.office_hours }}</strong>.
+                                </p>
+                            </div>
+
+                            <div class="pw-detail-box">
+                                <div class="pw-detail-box__title">Accounts Office</div>
+                                <div class="pw-detail-grid">
+                                    <div>
+                                        <span>Location</span>
+                                        <strong>{{ payment_details.office_location }}</strong>
+                                    </div>
+                                    <div>
+                                        <span>Office Hours</span>
+                                        <strong>{{ payment_details.office_hours }}</strong>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="pw-form-grid">
+                                <div class="pw-field--full">
+                                    <label class="form-label" for="cash_receipt_no">Office cash receipt / slip number <span class="pw-optional">(optional if paid at counter)</span></label>
+                                    <input class="form-control" type="text" id="cash_receipt_no" name="cash_receipt_no" placeholder="e.g. CASH-REC-2026-089" autocomplete="off">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Common fields for manual / verification payments -->
+                        <div class="pw-common-fields">
+                            <div class="pw-form-grid">
+                                <div>
+                                    <label class="form-label" for="payment_proof">Upload payment screenshot / receipt <span class="pw-optional">(optional)</span></label>
+                                    <input class="form-control" type="file" id="payment_proof" name="payment_proof" accept=".png,.jpg,.jpeg,.gif,.webp,.pdf">
+                                </div>
+                                <div>
+                                    <label class="form-label" for="payment_notes">Notes / remarks <span class="pw-optional">(optional)</span></label>
+                                    <input class="form-control" type="text" id="payment_notes" name="notes" placeholder="e.g. Paid from HDFC account ending 4012">
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="pw-form-actions">
+                            <span class="pw-form-hint">
+                                Payments are verified by the society administration. Once approved, an official digital receipt is issued to your account.
+                            </span>
+                            <button type="submit" class="pw-btn pw-btn--primary" id="manualSubmitBtn">
+                                {{ mini_icon('check') }} <span id="manualSubmitBtnText">Submit Payment</span>
+                            </button>
+                        </div>
+                    </form>
+                </div>
             </div>
         </div>
     </div>
 </div>
 
+{% if is_configured %}
 <!-- Razorpay Official Checkout Script -->
 <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+{% endif %}
 
 <script>
-    const maxBalance = parseFloat("{{ allocation.balance_due }}");
-    let currentSelectedAmount = maxBalance;
+    const PAYMENT_METHODS = {{ payment_methods|tojson }};
+    const GATEWAY_CONFIGURED = {{ 'true' if is_configured else 'false' }};
+    const MAX_BALANCE = parseFloat("{{ '%.2f'|format(allocation.balance_due) }}");
+    let currentSelectedAmount = MAX_BALANCE;
+    let selectedMethodKey = PAYMENT_METHODS.length ? PAYMENT_METHODS[0].key : 'UPI';
 
-    function showAlert(message, type = 'error') {
-        const box = document.getElementById('alertBox');
-        box.style.display = 'block';
-        if (type === 'error') {
-            box.style.background = '#fef2f2';
-            box.style.border = '1px solid #fecaca';
-            box.style.color = '#991b1b';
-        } else if (type === 'success') {
-            box.style.background = '#ecfdf5';
-            box.style.border = '1px solid #a7f3d0';
-            box.style.color = '#065f46';
-        } else {
-            box.style.background = '#eff6ff';
-            box.style.border = '1px solid #bfdbfe';
-            box.style.color = '#1e40af';
-        }
+    function $(id) {
+        return document.getElementById(id);
+    }
+
+    function inr(value) {
+        const number = Number.isFinite(Number(value)) ? Number(value) : 0;
+        return '\u20B9' + number.toFixed(2);
+    }
+
+    function showAlert(message, type) {
+        const box = $('alertBox');
+        box.className = 'pw-alert is-visible pw-alert--' + (type || 'error');
         box.innerHTML = message;
-        box.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
 
     function hideAlert() {
-        document.getElementById('alertBox').style.display = 'none';
+        const box = $('alertBox');
+        box.className = 'pw-alert';
+        box.innerHTML = '';
+    }
+
+    function showWallAlert(message, type) {
+        const box = $('wallAlert');
+        box.className = 'pw-wall__alert is-visible pw-wall__alert--' + (type || 'error');
+        box.innerHTML = message;
+    }
+
+    function hideWallAlert() {
+        const box = $('wallAlert');
+        box.className = 'pw-wall__alert';
+        box.innerHTML = '';
+    }
+
+    function getChosenAmount() {
+        if ($('optFull').checked) {
+            return MAX_BALANCE;
+        }
+        const val = parseFloat($('customAmountInput').value);
+        return isNaN(val) ? 0 : val;
+    }
+
+    function validateAmount(showErrors) {
+        if ($('optFull').checked) {
+            const err = $('customAmountError');
+            if (err) {
+                err.style.display = 'none';
+            }
+            return true;
+        }
+
+        const input = $('customAmountInput');
+        const err = $('customAmountError');
+        const val = parseFloat(input.value);
+        let message = '';
+
+        if (isNaN(val) || val <= 0) {
+            message = 'Please enter an amount greater than \u20B90.00';
+        } else if (val < 1) {
+            message = 'Minimum payment is \u20B91.00';
+        } else if (val > MAX_BALANCE) {
+            message = 'Amount cannot exceed the balance of ' + inr(MAX_BALANCE);
+        }
+
+        if (message) {
+            if (showErrors) {
+                err.textContent = message;
+                err.style.display = 'block';
+            }
+            return false;
+        }
+
+        err.style.display = 'none';
+        return true;
+    }
+
+    function updateDisplayAmounts() {
+        const valid = validateAmount(false);
+        const raw = getChosenAmount();
+        const amount = valid ? raw : 0;
+        currentSelectedAmount = amount;
+
+        $('displaySubtotal').textContent = inr(amount);
+        $('displayTotalPayable').textContent = inr(amount);
+        $('wallAmountDisplay').textContent = inr(amount);
+        $('wallAmountInput').value = amount.toFixed(2);
+
+        updateActionLabels();
+        updateUpiDeepLink();
+    }
+
+    function updateActionLabels() {
+        const method = PAYMENT_METHODS.find(function (m) { return m.key === selectedMethodKey; }) || PAYMENT_METHODS[0];
+        const manualLabel = $('manualSubmitBtnText');
+        if (manualLabel) {
+            manualLabel.textContent = 'Submit Payment \u00B7 ' + inr(currentSelectedAmount);
+        }
+        const gatewayLabel = $('gatewayPayBtnText');
+        if (gatewayLabel && method) {
+            gatewayLabel.textContent = 'Pay ' + inr(currentSelectedAmount) + ' via ' + method.label;
+        }
+    }
+
+    function updateUpiDeepLink() {
+        const link = $('upiDeepLink');
+        if (!link) {
+            return;
+        }
+        const params = new URLSearchParams();
+        params.set('pa', link.dataset.upiId || '');
+        params.set('pn', link.dataset.societyName || 'Society');
+        params.set('cu', 'INR');
+        if (currentSelectedAmount > 0) {
+            params.set('am', currentSelectedAmount.toFixed(2));
+        }
+        params.set('tn', 'Bill {{ bill.bill_number }}');
+        link.href = 'upi://pay?' + params.toString();
     }
 
     function handlePaymentOptionChange() {
         hideAlert();
-        const isFull = document.getElementById('optFull').checked;
-        const fullLabel = document.getElementById('labelFullAmount');
-        const partialLabel = document.getElementById('labelPartialAmount');
-        const partialWrapper = document.getElementById('partialInputWrapper');
-
-        if (isFull) {
-            fullLabel.style.border = '2px solid #2563eb';
-            fullLabel.style.background = '#eff6ff';
-            partialLabel.style.border = '1px solid #cbd5e1';
-            partialLabel.style.background = '#ffffff';
-            partialWrapper.style.display = 'none';
-            currentSelectedAmount = maxBalance;
-        } else {
-            partialLabel.style.border = '2px solid #2563eb';
-            partialLabel.style.background = '#eff6ff';
-            fullLabel.style.border = '1px solid #cbd5e1';
-            fullLabel.style.background = '#ffffff';
-            partialWrapper.style.display = 'block';
-            updateCustomAmount();
+        const isFull = $('optFull').checked;
+        $('labelFullAmount').classList.toggle('is-selected', isFull);
+        $('labelPartialAmount').classList.toggle('is-selected', !isFull);
+        $('partialInputWrapper').style.display = isFull ? 'none' : 'block';
+        if (!isFull) {
+            $('customAmountInput').focus();
         }
         updateDisplayAmounts();
     }
 
     function updateCustomAmount() {
-        const input = document.getElementById('customAmountInput');
-        const err = document.getElementById('customAmountError');
-        const val = parseFloat(input.value);
-
-        if (isNaN(val) || val <= 0) {
-            err.style.display = 'block';
-            err.textContent = 'Please enter an amount greater than ₹0.00';
-            currentSelectedAmount = 0;
-        } else if (val < 1.00) {
-            err.style.display = 'block';
-            err.textContent = 'Minimum payment is ₹1.00';
-            currentSelectedAmount = val;
-        } else if (val > maxBalance) {
-            err.style.display = 'block';
-            err.textContent = 'Amount cannot exceed balance of ₹' + maxBalance.toFixed(2);
-            currentSelectedAmount = val;
-        } else {
-            err.style.display = 'none';
-            currentSelectedAmount = val;
-        }
+        validateAmount(true);
         updateDisplayAmounts();
     }
 
-    function updateDisplayAmounts() {
-        const amtStr = '₹' + (currentSelectedAmount > 0 ? currentSelectedAmount.toFixed(2) : '0.00');
-        document.getElementById('displaySubtotal').textContent = amtStr;
-        document.getElementById('displayTotalPayable').textContent = amtStr;
-    }
-
-    function setButtonLoading(loading) {
-        const btn = document.getElementById('payNowBtn');
-        const icon = document.getElementById('payBtnIcon');
-        const text = document.getElementById('payBtnText');
-        const spinner = document.getElementById('payBtnSpinner');
-
-        if (loading) {
-            btn.disabled = true;
-            btn.style.opacity = '0.7';
-            btn.style.cursor = 'not-allowed';
-            icon.style.display = 'none';
-            text.style.display = 'none';
-            spinner.style.display = 'inline';
-        } else {
-            btn.disabled = false;
-            btn.style.opacity = '1';
-            btn.style.cursor = 'pointer';
-            icon.style.display = 'inline';
-            text.style.display = 'inline';
-            spinner.style.display = 'none';
-        }
-    }
-
-    async function initiatePayment() {
-        hideAlert();
-        const isFull = document.getElementById('optFull').checked;
-        let paymentType = 'full';
-        let amount = null;
-
-        if (!isFull) {
-            paymentType = 'partial';
-            const inputVal = parseFloat(document.getElementById('customAmountInput').value);
-            if (isNaN(inputVal) || inputVal < 1.00 || inputVal > maxBalance) {
-                showAlert('Please provide a valid partial payment amount between ₹1.00 and ₹' + maxBalance.toFixed(2));
-                return;
+    async function copyText(text, btn) {
+        let copied = false;
+        try {
+            if (navigator.clipboard && window.isSecureContext) {
+                await navigator.clipboard.writeText(text);
+                copied = true;
             }
-            amount = inputVal;
+        } catch (err) {
+            copied = false;
+        }
+        if (!copied) {
+            const area = document.createElement('textarea');
+            area.value = text;
+            area.setAttribute('readonly', '');
+            area.style.position = 'fixed';
+            area.style.opacity = '0';
+            document.body.appendChild(area);
+            area.select();
+            try {
+                copied = document.execCommand('copy');
+            } catch (err) {
+                copied = false;
+            }
+            document.body.removeChild(area);
+        }
+        const original = btn.textContent;
+        btn.textContent = copied ? 'Copied!' : 'Copy failed';
+        setTimeout(function () {
+            btn.textContent = original;
+        }, 1600);
+    }
+
+    function openPaymentWall() {
+        hideAlert();
+        if (!validateAmount(true)) {
+            showAlert('Please enter a valid payment amount before continuing.');
+            return;
+        }
+        updateDisplayAmounts();
+        hideWallAlert();
+        selectMethod(selectedMethodKey);
+        const wall = $('paymentWall');
+        wall.classList.add('is-open');
+        wall.setAttribute('aria-hidden', 'false');
+        document.body.classList.add('pw-no-scroll');
+        setTimeout(function () {
+            const active = wall.querySelector('.pw-method.is-active');
+            if (active) {
+                active.focus();
+            }
+        }, 40);
+    }
+
+    function closePaymentWall() {
+        const wall = $('paymentWall');
+        wall.classList.remove('is-open');
+        wall.setAttribute('aria-hidden', 'true');
+        document.body.classList.remove('pw-no-scroll');
+        hideWallAlert();
+        setGatewayBusy(false);
+    }
+
+    function selectMethod(methodKey) {
+        const method = PAYMENT_METHODS.find(function (m) { return m.key === methodKey; }) || PAYMENT_METHODS[0];
+        if (!method) {
+            return;
+        }
+        selectedMethodKey = method.key;
+        $('wallMethodInput').value = method.key;
+        hideWallAlert();
+
+        document.querySelectorAll('#methodGrid .pw-method').forEach(function (btn) {
+            const active = btn.dataset.method === method.key;
+            btn.classList.toggle('is-active', active);
+            btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+
+        // Show only the active method panel and disable controls in hidden
+        // panels so their fields are not submitted with the form.
+        const panels = document.querySelectorAll('[data-method-panel]');
+        panels.forEach(function (panel) {
+            const isActive = panel.dataset.methodPanel === method.key;
+            panel.hidden = !isActive;
+            panel.querySelectorAll('input, select, textarea').forEach(function (field) {
+                field.disabled = !isActive;
+            });
+        });
+
+        const useGateway = GATEWAY_CONFIGURED && method.category === 'online';
+        const gatewayPanel = $('gatewayPanel');
+        const manualForm = $('manualPaymentForm');
+        gatewayPanel.hidden = !useGateway;
+        manualForm.hidden = useGateway;
+
+        if (useGateway) {
+            $('gatewayPanelTitle').textContent = 'Continue with ' + method.label + ' via Razorpay';
+            $('gatewayPanelDesc').textContent = method.description;
         }
 
-        setButtonLoading(true);
+        const methodSummary = $('wallMethodSummary');
+        if (methodSummary) {
+            methodSummary.textContent = method.label;
+        }
+
+        const modeBadge = $('wallModeBadge');
+        const asideNote = $('wallAsideNote');
+        if (useGateway) {
+            modeBadge.className = 'pw-mode-badge pw-mode-badge--instant';
+            modeBadge.textContent = 'Instant via Razorpay';
+            asideNote.textContent = 'You will complete the payment on Razorpay\u2019s secure checkout. Your receipt is generated instantly after signature verification.';
+        } else {
+            modeBadge.className = 'pw-mode-badge pw-mode-badge--verify';
+            modeBadge.textContent = 'Pending verification';
+            asideNote.textContent = 'This payment is recorded as Pending Verification. The society admin verifies it and then an official digital receipt is issued to your account.';
+        }
+
+        setGatewayBusy(false);
+        updateActionLabels();
+    }
+
+    function setGatewayBusy(busy) {
+        const btn = $('gatewayPayBtn');
+        const spinner = $('gatewayPaySpinner');
+        const label = $('gatewayPayBtnText');
+        if (!btn || !spinner || !label) {
+            return;
+        }
+        btn.disabled = !!busy;
+        spinner.style.display = busy ? 'inline-block' : 'none';
+        if (busy) {
+            label.textContent = 'Opening secure checkout...';
+        } else {
+            updateActionLabels();
+        }
+    }
+
+    function validateManualReferences() {
+        const activePanel = document.querySelector('[data-method-panel]:not([hidden])');
+        if (!activePanel) {
+            return true;
+        }
+        const requiredFields = activePanel.querySelectorAll('[data-required]');
+        for (let i = 0; i < requiredFields.length; i += 1) {
+            const field = requiredFields[i];
+            if (!field.value || !field.value.trim()) {
+                const label = field.dataset.fieldLabel || 'this field';
+                showWallAlert('Please enter ' + label + '.');
+                field.focus();
+                return false;
+            }
+        }
+        return true;
+    }
+
+    async function payWithRazorpay() {
+        hideWallAlert();
+        if (!GATEWAY_CONFIGURED || typeof Razorpay === 'undefined') {
+            showWallAlert('Razorpay checkout could not be loaded. Please choose UPI, bank transfer, cheque or cash instead.');
+            return;
+        }
+        if (!validateAmount(true)) {
+            showWallAlert('Please close the Payment Wall and correct the payment amount.');
+            return;
+        }
+        updateDisplayAmounts();
+
+        const isFull = $('optFull').checked;
+        const payload = { payment_type: isFull ? 'full' : 'partial' };
+        if (!isFull) {
+            payload.amount = currentSelectedAmount;
+        }
+        const method = PAYMENT_METHODS.find(function (m) { return m.key === selectedMethodKey; }) || PAYMENT_METHODS[0];
+
+        setGatewayBusy(true);
 
         try {
-            // 1. Create server-side order with backend amount verification
             const createRes = await fetch("{{ url_for('billing.create_checkout_order', allocation_id=allocation.id) }}", {
-                method: "POST",
+                method: 'POST',
                 headers: {
-                    "Content-Type": "application/json",
-                    "X-CSRFToken": "{{ csrf_token() }}"
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': '{{ csrf_token() }}'
                 },
-                body: JSON.stringify({
-                    payment_type: paymentType,
-                    amount: amount
-                })
+                body: JSON.stringify(payload)
             });
 
             const createData = await createRes.json();
             if (!createRes.ok || !createData.success) {
-                setButtonLoading(false);
-                showAlert(createData.error || 'Failed to initiate payment gateway order.');
+                setGatewayBusy(false);
+                showWallAlert(createData.error || 'Failed to initiate the payment gateway order.');
                 return;
             }
 
             const currentPaymentId = createData.payment_id;
-
-            // 2. Configure Razorpay Checkout options
             const options = {
                 key: createData.key_id,
                 amount: createData.order.amount,
                 currency: createData.order.currency,
-                name: "SocietyConnect",
-                description: createData.bill_title + " (#" + createData.bill_number + ")",
+                name: 'SocietyConnect',
+                description: createData.bill_title + ' (#' + createData.bill_number + ')',
                 order_id: createData.order.id,
                 prefill: {
-                    name: createData.user_name || "",
-                    email: createData.user_email || "",
-                    contact: createData.user_phone || ""
+                    name: createData.user_name || '',
+                    email: createData.user_email || '',
+                    contact: createData.user_phone || ''
                 },
-                theme: {
-                    color: "#2563eb"
-                },
+                theme: { color: '#2F4A3A' },
                 handler: async function (response) {
-                    // 3. Cryptographic server-side verification
-                    setButtonLoading(true);
-                    showAlert("Verifying payment signature with gateway...", "info");
-
+                    setGatewayBusy(true);
+                    showWallAlert('Verifying payment signature with the gateway...', 'info');
                     try {
                         const verifyRes = await fetch("{{ url_for('billing.verify_checkout_payment') }}", {
-                            method: "POST",
+                            method: 'POST',
                             headers: {
-                                "Content-Type": "application/json",
-                                "X-CSRFToken": "{{ csrf_token() }}"
+                                'Content-Type': 'application/json',
+                                'X-CSRFToken': '{{ csrf_token() }}'
                             },
                             body: JSON.stringify({
                                 payment_id: currentPaymentId,
@@ -406,49 +1023,81 @@
                                 razorpay_signature: response.razorpay_signature
                             })
                         });
-
                         const verifyData = await verifyRes.json();
                         if (verifyRes.ok && verifyData.success) {
                             window.location.href = verifyData.redirect_url;
                         } else {
-                            setButtonLoading(false);
-                            showAlert("Payment verification failed: " + (verifyData.error || "Unknown signature error."));
+                            setGatewayBusy(false);
+                            showWallAlert('Payment verification failed: ' + (verifyData.error || 'Unknown signature error.'));
                         }
-                    } catch (vErr) {
-                        setButtonLoading(false);
-                        showAlert("Network error during payment verification. Please check your bills page.");
+                    } catch (err) {
+                        setGatewayBusy(false);
+                        showWallAlert('Network error during payment verification. Please check My Bills.');
                     }
                 },
                 modal: {
                     ondismiss: function () {
-                        setButtonLoading(false);
-                        // Notify backend of modal cancellation
+                        setGatewayBusy(false);
                         fetch("{{ url_for('billing.cancel_checkout_payment') }}", {
-                            method: "POST",
+                            method: 'POST',
                             headers: {
-                                "Content-Type": "application/json",
-                                "X-CSRFToken": "{{ csrf_token() }}"
+                                'Content-Type': 'application/json',
+                                'X-CSRFToken': '{{ csrf_token() }}'
                             },
-                            body: JSON.stringify({
-                                payment_id: currentPaymentId
-                            })
-                        }).catch(() => {});
-                        showAlert("Payment checkout was closed or cancelled.", "info");
+                            body: JSON.stringify({ payment_id: currentPaymentId })
+                        }).catch(function () {});
+                        showWallAlert('Payment checkout was closed or cancelled.', 'info');
                     }
                 }
             };
 
-            const rzp = new Razorpay(options);
-            rzp.on('payment.failed', function (response) {
-                setButtonLoading(false);
-                showAlert("Payment failed: " + (response.error.description || "The gateway rejected the transaction."));
-            });
-            rzp.open();
+            if (method && method.gateway_prefill) {
+                options.prefill.method = method.gateway_prefill;
+            }
 
+            const razorpayCheckout = new Razorpay(options);
+            razorpayCheckout.on('payment.failed', function (response) {
+                setGatewayBusy(false);
+                const reason = (response && response.error && response.error.description) || 'The gateway rejected the transaction.';
+                showWallAlert('Payment failed: ' + reason);
+            });
+            razorpayCheckout.open();
         } catch (err) {
-            setButtonLoading(false);
-            showAlert("An unexpected error occurred while communicating with the payment server.");
+            setGatewayBusy(false);
+            showWallAlert('An unexpected error occurred while contacting the payment server.');
         }
     }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        updateDisplayAmounts();
+        selectMethod(selectedMethodKey);
+
+        const manualForm = $('manualPaymentForm');
+        manualForm.addEventListener('submit', function (event) {
+            hideWallAlert();
+            if (!validateAmount(true)) {
+                event.preventDefault();
+                showWallAlert('Please close the Payment Wall and correct the payment amount.');
+                return;
+            }
+            updateDisplayAmounts();
+            if (!validateManualReferences()) {
+                event.preventDefault();
+                return;
+            }
+            const btn = $('manualSubmitBtn');
+            const label = $('manualSubmitBtnText');
+            if (btn && label) {
+                btn.disabled = true;
+                label.textContent = 'Submitting payment...';
+            }
+        });
+    });
+
+    document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape' && $('paymentWall').classList.contains('is-open')) {
+            closePaymentWall();
+        }
+    });
 </script>
 {% endblock %}

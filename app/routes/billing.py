@@ -8,6 +8,7 @@ from flask_login import login_required, current_user
 from models.db import db
 from utils.decorators import role_required
 from utils.validators import safe_redirect_target
+from utils.payment_methods import get_payment_methods, get_payment_details, PAYMENT_METHOD_KEYS
 from services.billing_service import BillingService
 from services.razorpay_service import RazorpayService
 from models.flat import Flat
@@ -312,8 +313,16 @@ def submit_payment(allocation_id):
         return redirect(url_for('billing.my_bills'))
 
     amount = request.form.get('amount')
-    payment_method = request.form.get('payment_method', 'UPI')
-    transaction_reference = request.form.get('transaction_reference')
+    payment_method = (request.form.get('payment_method') or 'UPI').strip()
+    if payment_method in ('Cheque / DD',):
+        payment_method = 'Cheque'
+    elif payment_method in ('Bank Transfer (NEFT/RTGS/IMPS)',):
+        payment_method = 'Bank Transfer'
+    if payment_method not in PAYMENT_METHOD_KEYS:
+        flash("Unsupported payment method selected.", 'danger')
+        return redirect(safe_redirect_target(request.referrer, url_for('billing.my_bills'), request.host_url))
+
+    transaction_reference = (request.form.get('transaction_reference') or '').strip() or None
     notes = request.form.get('notes')
     proof_file = request.files.get('payment_proof')
 
@@ -343,6 +352,9 @@ def submit_payment(allocation_id):
             wallet_name = request.form.get('wallet_name', 'Wallet')
             wallet_phone = request.form.get('wallet_phone')
             transaction_reference = f"{wallet_name} ({wallet_phone})" if wallet_phone else wallet_name
+        elif payment_method == 'Cash':
+            cash_slip = (request.form.get('cash_receipt_no') or '').strip()
+            transaction_reference = cash_slip or 'Cash at Counter'
 
     payment, error = BillingService.submit_payment(
         allocation_id=allocation_id,
@@ -362,6 +374,10 @@ def submit_payment(allocation_id):
             f"Status is 'Pending Verification' until verified by the society administrator.",
             'success'
         )
+        # Payments recorded from the Payment Wall return to the allocation ledger
+        # so the resident can immediately see the pending entry in history.
+        if request.referrer and f'/billing/checkout/{allocation_id}' in request.referrer:
+            return redirect(url_for('billing.allocation_detail', allocation_id=allocation_id))
 
     return redirect(safe_redirect_target(request.referrer, url_for('billing.my_bills'), request.host_url))
 
@@ -538,6 +554,8 @@ def checkout(allocation_id):
         bill=alloc.bill,
         razorpay_key_id=key_id,
         is_configured=is_configured,
+        payment_methods=get_payment_methods(),
+        payment_details=get_payment_details(),
         user=current_user
     )
 
