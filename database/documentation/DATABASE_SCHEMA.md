@@ -1,177 +1,318 @@
 # SocietyConnect Database Schema Reference
 
-This document provides a comprehensive reference for the relational database schema supporting the SocietyConnect Housing Society Management Portal.
+**Database:** MySQL 8.x / TiDB Cloud Starter (SQLite in-memory for tests) · **Engine:** InnoDB · **Charset:** `utf8mb4` / `utf8mb4_unicode_ci`
+
+`database/schema.sql` is the authoritative DDL for all **27 tables**. Existing databases can be upgraded in place with `python scripts/apply_schema_updates.py`.
 
 ---
 
-## Database Overview
+## Entity relationship overview
 
-- **Engine**: MySQL 8.x (InnoDB) / MariaDB
-- **Character Set**: `utf8mb4`
-- **Collation**: `utf8mb4_unicode_ci`
-- **ORM**: Flask-SQLAlchemy (PyMySQL driver)
+```text
+roles ──< users ──< residents >── flats >── buildings
+              │        │
+              │        ├──< vehicles
+              │        ├──< complaints >── staff ──< complaint_history
+              │        │        ├──< complaint_comments
+              │        │        └──< complaint_attachments
+              │        ├──< maintenance ──< payments            (legacy ledger)
+              │        └──< bill_allocations >── bills >── bill_categories
+              │                 │  ├──< late_fees
+              │                 │  └──< bill_payments ──1:1── payment_receipts
+              │                 └──  bills ──< bill_attachments
+              ├──< notices ──< notice_reads
+              ├──< events
+              ├──< visitors (flat_id → flats, created_by_user_id → users)
+              ├──< billing_notifications
+              └──< password_reset_tokens
 
----
-
-## Entity Relationship Overview
-
-```
-+---------------+        1:N        +---------------+
-|     roles     | ----------------> |     users     |
-+---------------+                   +---------------+
-                                      |     |     |
-                 +--------------------+     |     +--------------------+
-                 | 1:1                      | 1:1                      | 1:N
-                 v                          v                          v
-          +---------------+          +---------------+          +---------------+
-          |   residents   |          |     staff     |          |    notices    |
-          +---------------+          +---------------+          +---------------+
-                 |                          |
-                 | N:1                      | 1:N
-                 v                          v
-          +---------------+          +---------------+
-          |     flats     | <------- |  complaints   |
-          +---------------+   N:1    +---------------+
-                 |                          |
-                 | N:1                      | 1:N
-                 v                          v
-          +---------------+          +---------------+
-          |   buildings   |          |complaint_hist |
-          +---------------+          +---------------+
+society_settings (key/value store)
 ```
 
 ---
 
-## Table Definitions
+## 1. Identity & residents
 
-### 1. `roles`
-Stores role-based access control (RBAC) tiers.
-- `id` (INT, PRIMARY KEY, AUTO_INCREMENT)
-- `name` (VARCHAR(50), UNIQUE, NOT NULL): Role identifier (`Admin`, `Owner`, `Resident`, `Security`)
-- `description` (TEXT): Description of privileges
+### `roles`
+| Column | Notes |
+| :--- | :--- |
+| `id` | PK, auto-increment |
+| `name` | `Admin`, `Owner`, `Resident`, `Security` (Staff accounts use the `Security` role id with a linked `staff` row) |
+| `description` | Display text |
 
-### 2. `users`
-Core user credentials, authentication attributes, and status.
-- `id` (INT, PRIMARY KEY, AUTO_INCREMENT)
-- `username` (VARCHAR(80), UNIQUE, NOT NULL)
-- `email` (VARCHAR(120), UNIQUE, NOT NULL)
-- `password_hash` (VARCHAR(255), NOT NULL): Werkzeug-generated password hash
-- `phone` (VARCHAR(20), NULL): Contact phone number
-- `role_id` (INT, NOT NULL, FOREIGN KEY -> `roles.id`)
-- `status` (ENUM('Active', 'Pending', 'Suspended'), DEFAULT 'Pending')
-- `created_at` (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP)
-- `updated_at` (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP)
+Seeded by `database/seed.sql`.
 
-### 3. `buildings`
-Residential towers within the society complex.
-- `id` (INT, PRIMARY KEY, AUTO_INCREMENT)
-- `name` (VARCHAR(100), NOT NULL): Tower name (e.g., "Tower A")
-- `description` (TEXT): Tower details
-- `floors_count` (INT, DEFAULT 4): Number of floors
-- `created_at` (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP)
+### `users`
+| Column | Notes |
+| :--- | :--- |
+| `id` | PK |
+| `username`, `email` | Unique, required |
+| `password_hash` | Werkzeug PBKDF2 hash |
+| `phone` | Optional |
+| `role_id` | FK → `roles.id` (`ON DELETE RESTRICT`) |
+| `status` | `Active` (default), `Inactive`, `Pending` (self-registered accounts await approval) |
+| `created_at` | Timestamp |
 
-### 4. `flats`
-Individual apartment units inside buildings.
-- `id` (INT, PRIMARY KEY, AUTO_INCREMENT)
-- `building_id` (INT, NOT NULL, FOREIGN KEY -> `buildings.id`)
-- `flat_number` (VARCHAR(20), NOT NULL): Wing and flat identifier (e.g., "A1-101")
-- `floor_number` (INT, NOT NULL)
-- `flat_type` (VARCHAR(20), DEFAULT '2BHK')
-- `occupancy_status` (ENUM('Vacant', 'Owner-Occupied', 'Tenant-Occupied'), DEFAULT 'Vacant')
-- `created_at` (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP)
+### `buildings`
+| Column | Notes |
+| :--- | :--- |
+| `id` | PK |
+| `name` | e.g. `Tower A` … `Tower J` |
+| `description`, `floors_count` | Display metadata |
 
-### 5. `residents`
-Links users to their occupied flats with emergency contacts.
-- `id` (INT, PRIMARY KEY, AUTO_INCREMENT)
-- `user_id` (INT, NOT NULL, FOREIGN KEY -> `users.id`)
-- `flat_id` (INT, NOT NULL, FOREIGN KEY -> `flats.id`)
-- `resident_type` (ENUM('Owner', 'Tenant'), DEFAULT 'Tenant')
-- `emergency_contact` (VARCHAR(20), NULL)
-- `move_in_date` (DATE, NULL)
-- `move_out_date` (DATE, NULL)
-- `created_at` (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP)
+### `flats`
+| Column | Notes |
+| :--- | :--- |
+| `id` | PK |
+| `building_id` | FK → `buildings.id` (`ON DELETE CASCADE`) |
+| `flat_number` | e.g. `A1-101`; unique per building (`uq_building_flat`) |
+| `floor_number` | Integer |
+| `flat_type` | Default `2BHK` |
+| `occupancy_status` | `Vacant`, `Owner-Occupied`, `Tenant-Occupied` |
 
-### 6. `visitors`
-Security checkpoint entry and exit logs.
-- `id` (INT, PRIMARY KEY, AUTO_INCREMENT)
-- `name` (VARCHAR(100), NOT NULL)
-- `phone` (VARCHAR(20), NOT NULL)
-- `purpose` (VARCHAR(255), NULL)
-- `flat_id` (INT, NOT NULL, FOREIGN KEY -> `flats.id`)
-- `check_in` (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP)
-- `check_out` (TIMESTAMP, NULL)
-- `vehicle_number` (VARCHAR(20), NULL)
-- `created_by` (INT, NULL, FOREIGN KEY -> `users.id`)
+10 towers × 4 wings × 4 floors × 4 flats = **640 flats** generated by `scripts/init_db.py`.
 
-### 7. `staff`
-Staff members (security guards, maintenance workers, supervisors).
-- `id` (INT, PRIMARY KEY, AUTO_INCREMENT)
-- `user_id` (INT, NOT NULL, FOREIGN KEY -> `users.id`)
-- `staff_type` (VARCHAR(50), NOT NULL): Department / specialty (e.g. Electrical, Plumbing, Security, Admin)
-- `designation` (VARCHAR(100), NOT NULL)
-- `salary` (DECIMAL(10,2), DEFAULT 0.00)
-- `joining_date` (DATE, NOT NULL)
-- `created_at` (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP)
+### `residents`
+| Column | Notes |
+| :--- | :--- |
+| `id` | PK |
+| `user_id` | FK → `users.id` (`ON DELETE CASCADE`), unique |
+| `flat_id` | FK → `flats.id` (`ON DELETE CASCADE`), nullable |
+| `resident_type` | `Owner` or `Tenant` |
+| `emergency_contact`, `move_in_date` | Optional |
 
-### 8. `complaints`
-Tickets filed by residents for society maintenance.
-- `id` (INT, PRIMARY KEY, AUTO_INCREMENT)
-- `resident_id` (INT, NOT NULL, FOREIGN KEY -> `residents.id`)
-- `flat_id` (INT, NOT NULL, FOREIGN KEY -> `flats.id`)
-- `title` (VARCHAR(200), NOT NULL)
-- `description` (TEXT, NOT NULL)
-- `category` (VARCHAR(50), NOT NULL): Plumbing, Electrical, Cleaning, Security, Other
-- `priority` (ENUM('Low', 'Medium', 'High', 'Urgent'), DEFAULT 'Medium')
-- `status` (ENUM('Pending', 'In Progress', 'Resolved', 'Closed'), DEFAULT 'Pending')
-- `assigned_to` (INT, NULL, FOREIGN KEY -> `staff.id`)
-- `created_at` (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP)
-- `assigned_at` (TIMESTAMP, NULL)
-- `resolved_at` (TIMESTAMP, NULL)
+---
 
-### 9. `complaint_history`
-Audit trail of complaint status changes, assignments, and resolution notes.
-- `id` (INT, PRIMARY KEY, AUTO_INCREMENT)
-- `complaint_id` (INT, NOT NULL, FOREIGN KEY -> `complaints.id`)
-- `action` (VARCHAR(50), NOT NULL)
-- `performed_by` (INT, NULL, FOREIGN KEY -> `users.id`)
-- `notes` (TEXT, NULL)
-- `created_at` (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP)
+## 2. Staff, vehicles & events
 
-### 10. `maintenance`
-Maintenance bills and invoices issued per flat.
-- `id` (INT, PRIMARY KEY, AUTO_INCREMENT)
-- `flat_id` (INT, NOT NULL, FOREIGN KEY -> `flats.id`)
-- `title` (VARCHAR(100), NOT NULL)
-- `amount` (DECIMAL(10,2), NOT NULL)
-- `due_date` (DATE, NOT NULL)
-- `status` (ENUM('Unpaid', 'Paid', 'Overdue'), DEFAULT 'Unpaid')
-- `created_at` (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP)
+### `staff`
+| Column | Notes |
+| :--- | :--- |
+| `id` | PK |
+| `user_id` | FK → `users.id` (`ON DELETE CASCADE`), unique, nullable |
+| `full_name`, `phone`, `designation` | Profile details |
+| `department` | `Plumbing`, `Electrical`, `Security`, `Cleaning`, `Other / General` — used to validate complaint assignment |
+| `staff_type` | `Maintenance` (default), `Security`, `Admin`, `Other` |
+| `salary` | `DECIMAL(10,2)` |
+| `joining_date` | Date |
+| `is_active` | Boolean; inactive staff cannot be assigned complaints |
 
-### 11. `payments`
-Financial transaction records for maintenance bills.
-- `id` (INT, PRIMARY KEY, AUTO_INCREMENT)
-- `maintenance_id` (INT, NOT NULL, FOREIGN KEY -> `maintenance.id`)
-- `amount` (DECIMAL(10,2), NOT NULL)
-- `payment_date` (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP)
-- `payment_method` (VARCHAR(50), DEFAULT 'Simulated')
-- `transaction_id` (VARCHAR(100), NULL)
-- `status` (VARCHAR(20), DEFAULT 'Completed')
+### `vehicles`
+| Column | Notes |
+| :--- | :--- |
+| `id` | PK |
+| `flat_id` | FK → `flats.id` (`ON DELETE CASCADE`) |
+| `vehicle_type` | `2 Wheeler`, `4 Wheeler` |
+| `vehicle_number` | Unique registration number |
+| `owner_name` | Display name |
 
-### 12. `notices`
-Broadcast announcements for residents.
-- `id` (INT, PRIMARY KEY, AUTO_INCREMENT)
-- `title` (VARCHAR(200), NOT NULL)
-- `content` (TEXT, NOT NULL)
-- `posted_by` (INT, NOT NULL, FOREIGN KEY -> `users.id`)
-- `expiry_date` (DATE, NULL)
-- `created_at` (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP)
+### `events`
+| Column | Notes |
+| :--- | :--- |
+| `id`, `title`, `description`, `event_date`, `venue`, `created_by_user_id` (FK → `users.id`), `created_at` | Reserved for a future community-events module (model exists, no UI yet) |
 
-### 13. `vehicles`
-Resident vehicle registry.
-- `id` (INT, PRIMARY KEY, AUTO_INCREMENT)
-- `flat_id` (INT, NOT NULL, FOREIGN KEY -> `flats.id`)
-- `vehicle_type` (ENUM('Two Wheeler', 'Four Wheeler'), NOT NULL)
-- `vehicle_number` (VARCHAR(20), NOT NULL)
-- `parking_slot` (VARCHAR(20), NULL)
-- `created_at` (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP)
+---
 
+## 3. Visitors & gate passes
+
+### `visitors`
+| Column | Notes |
+| :--- | :--- |
+| `id` | PK |
+| `name`, `phone`, `purpose` | Visitor details |
+| `flat_id` | FK → `flats.id` (`ON DELETE CASCADE`) — destination flat |
+| `check_in_time`, `check_out_time` | Timestamps |
+| `vehicle_number` | Optional |
+| `status` | `Expected` (pre-approved, awaiting arrival), `Checked-In` (inside society), `Checked-Out`, `Cancelled` |
+| `checked_in_by` | FK → `users.id` (`ON DELETE SET NULL`) — guard who checked the visitor in |
+| `is_preapproved` | Boolean flag for resident-created gate passes |
+| `gate_pass_code` | Short code shown on the pass and searchable by security (indexed: `idx_visitors_gate_pass_code`) |
+| `expected_at` | Expected arrival datetime |
+| `created_by_user_id` | FK → `users.id` (`ON DELETE SET NULL`) — resident/owner who created the pass |
+
+---
+
+## 4. Complaints
+
+### `complaints`
+| Column | Notes |
+| :--- | :--- |
+| `id` | PK |
+| `title`, `description` | Required |
+| `category` | `Plumbing`, `Electrical`, `Security`, `Cleaning`, `Other` |
+| `flat_id` | FK → `flats.id` (`ON DELETE CASCADE`) |
+| `created_by_user_id` | FK → `users.id` (`ON DELETE CASCADE`) |
+| `assigned_to_staff_id` | FK → `staff.id` (`ON DELETE SET NULL`) |
+| `assigned_at`, `assigned_by_user_id` (FK → `users.id`, `SET NULL`) | Assignment metadata |
+| `status` | `Pending`, `Assigned`, `In Progress`, `Resolved`, `Reopened` |
+| `created_at`, `updated_at` | Timestamps |
+| `resolution_notes`, `resolved_at`, `resolved_by_user_id` (FK → `users.id`, `SET NULL`) | Resolution audit |
+| `satisfaction_rating` | 1–5 stars set by the filer after resolution |
+| `satisfaction_feedback` | Optional text feedback |
+
+*Overdue* is derived at read time: unresolved complaints older than `COMPLAINT_OVERDUE_HOURS` (default 24).
+
+### `complaint_history`
+Audit trail of every workflow action: `id`, `complaint_id` (FK → `complaints.id`, cascade), `action` (`Created`, `Assigned`, `Reassigned`, `In Progress`, `Resolved`, `Reopened`), `previous_staff_id` / `assigned_staff_id` (FK → `staff.id`, `SET NULL`), `previous_status`, `new_status`, `changed_by_user_id` (FK → `users.id`, `SET NULL`), `notes`, `created_at`.
+
+### `complaint_comments`
+Conversation thread: `id`, `complaint_id` (FK → `complaints.id`, cascade), `user_id` (FK → `users.id`, `SET NULL`), `message`, `created_at`.
+
+### `complaint_attachments`
+Photos and resolution proof: `id`, `complaint_id` (FK → `complaints.id`, cascade), `file_path`, `file_name`, `mime_type`, `is_resolution_proof` (boolean), `uploaded_by_user_id` (FK → `users.id`, `SET NULL`), `created_at`.
+
+---
+
+## 5. Owner & tenant billing
+
+### `bill_categories`
+25 default categories seeded by `BillingService.ensure_default_categories()`.
+| Column | Notes |
+| :--- | :--- |
+| `id` | PK |
+| `name` | Unique, e.g. `Electricity Bill`, `Property Tax`, `Clubhouse / Amenities Usage Charges` |
+| `category_type` | `Flat-Level`, `Owner-Specific`, `Tenant-Specific` |
+| `default_assignment` | `Owner`, `Tenant` or `Both` |
+| `description` | Help text |
+| `is_active` | Boolean |
+| `created_at` | Timestamp |
+
+### `bills`
+| Column | Notes |
+| :--- | :--- |
+| `id` | PK |
+| `bill_number` | Unique business reference (e.g. `DEMO-MAINT-2026-12`) |
+| `flat_id` | FK → `flats.id` (`ON DELETE CASCADE`); indexed |
+| `category_id` | FK → `bill_categories.id` (`ON DELETE RESTRICT`) |
+| `title`, `description`, `billing_period`, `billing_period_start`, `billing_period_end` | Bill details |
+| `total_amount` | `DECIMAL(10,2)` |
+| `assigned_to` | `Owner`, `Tenant` or `Both` |
+| `split_type` | `None`, `Equal`, `Percentage`, `Fixed` (for `Both`) |
+| `issue_date`, `due_date` | Dates; `due_date` indexed |
+| `status` | `Unpaid`, `Partially Paid`, `Paid`, `Overdue`, `Cancelled`; indexed |
+| `late_fee_type` | `None`, `Fixed`, `Percentage` |
+| `late_fee_rate` | `DECIMAL(10,2)` |
+| `is_recurring`, `recurring_frequency` | Recurrence metadata |
+| `created_by_user_id` | FK → `users.id` (`ON DELETE RESTRICT`) |
+| `created_at`, `updated_at` | Timestamps |
+| `cancelled_at`, `cancelled_by_user_id` (FK → `users.id`, `SET NULL`), `cancellation_reason` | Cancellation audit |
+
+### `bill_allocations`
+One row per responsible party for a bill.
+| Column | Notes |
+| :--- | :--- |
+| `id` | PK |
+| `bill_id` | FK → `bills.id` (`ON DELETE CASCADE`); indexed |
+| `user_id` | FK → `users.id` (`ON DELETE RESTRICT`) — the payer; indexed |
+| `recipient_role` | `Owner` or `Tenant` |
+| `allocated_amount`, `allocated_percentage` | Share of the bill |
+| `amount_paid` | Running total of verified/successful payments |
+| `status` | `Unpaid`, `Partially Paid`, `Paid`, `Overdue`, `Cancelled`; indexed |
+| `notes`, `created_at`, `updated_at` | Metadata |
+
+### `late_fees`
+| Column | Notes |
+| :--- | :--- |
+| `id` | PK |
+| `bill_id` | FK → `bills.id` (`ON DELETE CASCADE`); indexed |
+| `allocation_id` | FK → `bill_allocations.id` (`ON DELETE CASCADE`); indexed |
+| `fee_type` | `Fixed` or `Percentage` |
+| `fee_rate`, `fee_amount`, `applied_date` | Fee calculation |
+| `is_waived`, `waived_by_user_id` (FK → `users.id`, `SET NULL`), `waived_at`, `waiver_reason` | Waiver audit |
+| `created_at` | Timestamp |
+
+### `bill_payments`
+| Column | Notes |
+| :--- | :--- |
+| `id` | PK |
+| `bill_id` | FK → `bills.id` (`ON DELETE CASCADE`) |
+| `allocation_id` | FK → `bill_allocations.id` (`ON DELETE CASCADE`); indexed |
+| `user_id` | FK → `users.id` (`ON DELETE RESTRICT`) |
+| `amount_paid`, `currency` (default `INR`) | `DECIMAL(10,2)` |
+| `payment_method` | `UPI`, `Credit Card`, `Debit Card`, `Net Banking`, `Razorpay`, `Cash`, `Cheque`, `Bank Transfer` |
+| `transaction_reference`, `payment_date`, `notes` | Manual payment details |
+| `status` | `Pending Verification` (default), `Initiated`, `Pending`, `Processing`, `Successful`, `Verified`, `Failed`, `Cancelled`, `Refunded`; indexed |
+| `gateway_name`, `gateway_order_id`, `gateway_payment_id`, `gateway_signature` | Razorpay checkout data (order/payment IDs indexed for idempotency) |
+| `refund_id`, `refund_amount`, `refund_reason`, `refunded_at`, `refunded_by_user_id` (FK → `users.id`, `SET NULL`) | Refund audit |
+| `verified_by_user_id` (FK → `users.id`, `SET NULL`), `verified_at` | Manual verification audit |
+| `attachment_path` | Proof upload path (local/Supabase) |
+| `created_at` | Timestamp |
+
+### `payment_receipts`
+| Column | Notes |
+| :--- | :--- |
+| `id` | PK |
+| `payment_id` | FK → `bill_payments.id` (`ON DELETE CASCADE`), unique — one receipt per verified payment |
+| `receipt_number` | Unique receipt number |
+| `receipt_date` | Timestamp |
+| `issued_by_user_id` | FK → `users.id` (`ON DELETE RESTRICT`) |
+| `created_at` | Timestamp |
+
+### `bill_attachments`
+| Column | Notes |
+| :--- | :--- |
+| `id`, `bill_id` (FK → `bills.id`, cascade), `file_path`, `file_name`, `file_size`, `mime_type`, `uploaded_by_user_id` (FK → `users.id`, `RESTRICT`), `created_at` | Files attached to bills |
+
+### `billing_notifications`
+In-app notifications for billing and other portal events.
+| Column | Notes |
+| :--- | :--- |
+| `id` | PK |
+| `user_id` | FK → `users.id` (`ON DELETE CASCADE`) |
+| `bill_id` | FK → `bills.id` (`ON DELETE CASCADE`), nullable |
+| `title`, `message`, `notification_type` | Content |
+| `is_read` | Boolean (indexed with `user_id`: `idx_bn_user_read`) |
+| `link` | Optional in-app deep link opened via `/notifications/<id>/open` |
+| `created_at` | Timestamp |
+
+---
+
+## 6. Legacy maintenance ledger
+
+Kept for backward compatibility with `/maintenance/*` routes and tests.
+
+### `maintenance`
+`id`, `flat_id` (FK → `flats.id`, cascade), `title`, `amount`, `due_date`, `bill_date`, `status` (`Unpaid`, `Paid`, `Overdue`).
+
+### `payments`
+`id`, `maintenance_id` (FK → `maintenance.id`, cascade), `amount_paid`, `payment_date`, `payment_method` (`Card`, `Cash`, `UPI`, `NetBanking`), `transaction_id` (unique), `status` (`Success`, `Failed`, `Pending`).
+
+---
+
+## 7. Notices
+
+### `notices`
+| Column | Notes |
+| :--- | :--- |
+| `id` | PK |
+| `title`, `content` | Required |
+| `created_by_user_id` | FK → `users.id` (`ON DELETE CASCADE`) |
+| `created_at` | Timestamp |
+| `expiry_date` | Optional; expired notices are hidden from residents |
+| `attachment_path` | Optional attachment |
+| `is_pinned` | Boolean; pinned notices stay at the top |
+
+### `notice_reads`
+Per-user read tracking: `id`, `notice_id` (FK → `notices.id`, cascade), `user_id` (FK → `users.id`, cascade), `read_at`; unique pair `uq_notice_read_user (notice_id, user_id)`.
+
+---
+
+## 8. Settings & authentication support
+
+### `society_settings`
+Key/value store for the society profile and payment details edited at `/billing/settings`: `id`, `key` (unique), `value`, `updated_at`. Known keys: `society_name`, `society_address`, `contact_email`, `contact_phone`, `upi_id`, `bank_name`, `account_number`, `ifsc`, `office_location`, `office_hours`.
+
+### `password_reset_tokens`
+Single-use password reset tokens: `id`, `user_id` (FK → `users.id`, cascade), `token_hash` (SHA-256 of the emailed token — the raw token is never stored), `expires_at`, `used_at`, `created_at`.
+
+---
+
+## Maintenance
+
+| Task | Command |
+| :--- | :--- |
+| Fresh local database (drops & recreates) | `python scripts/init_db.py` |
+| Upgrade an existing database in place | `python scripts/apply_schema_updates.py` |
+| Seed demo accounts & sample data | `python scripts/seed_demo_data.py` |
+| SQL backup | `python scripts/backup_db.py` |
+| Migration history | [database/migrations/README.md](../migrations/README.md) |

@@ -6,7 +6,7 @@ Host SocietyConnect online for **$0** using:
 | :--- | :--- | :--- |
 | Web app | **Vercel Hobby** | Python serverless functions, 1M invocations / 4 Active CPU hours / 100 GB transfer per month, 300s max request, HTTPS included |
 | Database | **TiDB Cloud Starter** (MySQL-compatible) | 5 GiB row storage + 50M request units/month per instance, TLS required, no credit card |
-| File uploads | **Supabase Storage** (free tier) | Durable storage for bill attachments and payment proofs, since Vercel's filesystem is ephemeral |
+| File uploads | **Supabase Storage** (free tier) | Durable storage for bill attachments, payment proofs, complaint photos and notice attachments, since Vercel's filesystem is ephemeral |
 
 > **Note:** Aiven's free MySQL tier was retired on **December 21, 2026**. The app no longer needs local file persistence on Vercel when Supabase Storage is configured (see step 3).
 
@@ -17,7 +17,7 @@ Host SocietyConnect online for **$0** using:
 1. Sign up at <https://tidbcloud.com> and create a **Starter** cluster (MySQL-compatible mode).
 2. Open the cluster's **SQL Editor** (or connect with `mysql --ssl-mode=REQUIRED -h <host> -P 4000 -u <user> -p`).
 3. Run the schema, in order:
-   - Paste and execute `database/schema.sql` (creates all tables: core, billing, complaints, Razorpay fields).
+   - Paste and execute `database/schema.sql` (creates all 27 tables: core, billing, complaints, notices, settings, auth).
    - Paste and execute `database/seed.sql` (inserts the 5 roles: Admin, Owner, Resident, Security, Staff).
 4. Create your first Admin user. Generate a password hash locally:
    ```bash
@@ -29,7 +29,7 @@ Host SocietyConnect online for **$0** using:
    VALUES ('admin', 'you@example.com', '<paste-hash-here>', '9999999999', 1, 'Active');
    ```
    (Do **not** run `scripts/init_db.py` against the hosted DB: it drops/recreates the database and connects without TLS, which is meant for local MySQL only.)
-   **Easier / reliable alternative:** run the provided idempotent script locally, which executes all 22 `CREATE TABLE` statements and the role seed in order over TLS, then creates the Admin user:
+   **Easier / reliable alternative:** run the provided idempotent script locally, which executes `database/schema.sql` (all 27 tables) and the role seed in order over TLS, then creates the Admin user:
    ```powershell
    $env:DATABASE_URL = "mysql+pymysql://<user>:<password>@<host>:4000/societyconnect?ssl-mode=REQUIRED"
    $env:INIT_ADMIN_PASSWORD = "YourStrongPassword"
@@ -59,10 +59,13 @@ Host SocietyConnect online for **$0** using:
    | `SUPABASE_URL` | Recommended | `https://<project-ref>.supabase.co` |
    | `SUPABASE_SERVICE_ROLE_KEY` | Recommended | Supabase `service_role` key (server-side only — never expose to the browser) |
    | `SUPABASE_STORAGE_BUCKET` | Optional | Bucket name, defaults to `societyconnect` |
-   | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Optional | Razorpay test/live keys; omit to run without online checkout |
-   | `COMPLAINT_OVERDUE_HOURS` | Optional | Defaults to `24` |
+   | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Optional | Razorpay test/live keys; omit to run in manual payment verification mode |
+   | `RESEND_API_KEY` / `BREVO_API_KEY`, `EMAIL_FROM` | Optional | Password-reset emails; without them demo mode shows the reset link inline |
+   | `SENTRY_DSN` | Optional | Error monitoring |
+   | `DEMO_MODE`, `DEMO_ADMIN_PASSWORD` | Optional | `DEMO_MODE` defaults to `true` on serverless; set `DEMO_MODE=false` on a real deployment |
+   | `COMPLAINT_OVERDUE_HOURS`, `ASSET_VERSION` | Optional | Defaults: `24` / `20261225a` |
 
-4. Click **Deploy**. After it finishes, open `https://<your-project>.vercel.app/`, sign in at `/auth/login` with the admin user you inserted, and verify `/billing/my-bills` and `/residents` load.
+4. Click **Deploy**. After it finishes, open `https://<your-project>.vercel.app/healthz` (expect `200`), then sign in at `/auth/login` with the admin user you created and verify `/dashboard/`, `/resident/` and `/billing/admin` load.
 5. (Optional) Razorpay dashboard → Settings → Webhooks → add `https://<your-project>.vercel.app/billing/webhook/razorpay` with your `RAZORPAY_WEBHOOK_SECRET`. The webhook is exempt from CSRF and validates Razorpay's HMAC signature.
 
 Every push to `main` redeploys automatically.
@@ -71,7 +74,7 @@ Every push to `main` redeploys automatically.
 
 ## 3. Durable uploads with Supabase Storage
 
-Vercel functions can only write to `/tmp`, which is wiped when an instance recycles. To keep bill attachments and payment proofs, configure Supabase Storage:
+Vercel functions can only write to `/tmp`, which is wiped when an instance recycles. To keep bill attachments, payment proofs, complaint photos and notice attachments, configure Supabase Storage:
 
 1. Create a free project at <https://supabase.com>.
 2. Go to **Storage → New bucket**, name it `societyconnect`, and keep it **private** (public bucket not required).
@@ -82,7 +85,7 @@ Vercel functions can only write to `/tmp`, which is wiped when an instance recyc
 
 How it works:
 - `app/utils/storage.py` uploads files through Supabase's Storage REST API (`POST /storage/v1/object/<bucket>/<path>`) when `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are set; otherwise it falls back to writing into `UPLOAD_FOLDER` (local development).
-- Files are stored under `billing/...` and `payment_proofs/...` prefixes in the bucket.
+- Files are stored under `billing/`, `payment_proofs/`, `complaints/` and `notices/` prefixes in the bucket.
 - Downloads go through Flask's `/uploads/<path>` route, which still enforces login and ownership checks before streaming bytes back from Supabase (`X-Content-Type-Options: nosniff`). Nothing in the bucket needs to be public.
 - Allowed attachment types remain `pdf, png, jpg, jpeg, gif, webp`.
 

@@ -8,7 +8,8 @@
 [![Flask](https://img.shields.io/badge/Flask-3.0.3-orange.svg)](https://flask.palletsprojects.com/)
 [![Flask-SQLAlchemy](https://img.shields.io/badge/Flask--SQLAlchemy-3.1.1-red.svg)](https://flask-sqlalchemy.readthedocs.io/)
 [![MySQL / TiDB](https://img.shields.io/badge/Database-MySQL%208.x%20%2F%20TiDB-blue.svg)](https://www.mysql.com/)
-[![Tests](https://img.shields.io/badge/Tests-105%20passing-brightgreen.svg)](tests/)
+[![Tests](https://github.com/naitik7844/SocietyConnect/actions/workflows/tests.yml/badge.svg)](https://github.com/naitik7844/SocietyConnect/actions/workflows/tests.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Hosting](https://img.shields.io/badge/Hosted%20on-Vercel%20%2B%20TiDB%20%2B%20Supabase-black.svg)](docs/FREE_DEPLOYMENT.md)
 
 SocietyConnect is built with **Flask**, **Flask-SQLAlchemy**, vanilla **HTML/CSS/JavaScript** (a clean glassmorphism theme) and **MySQL**. It covers the daily operations of a residential community: resident and staff directories, pre-approved gate passes with QR codes, a full owner/tenant billing and payments module, a complaint helpdesk with staff job tracking, a notice board and in-app notifications — with role-based dashboards for **Admin**, **Owner**, **Resident (tenant)**, **Security** and **Staff**.
@@ -34,7 +35,7 @@ SocietyConnect is built with **Flask**, **Flask-SQLAlchemy**, vanilla **HTML/CSS
 - [Route map](#-route-map)
 - [Security notes](#-security-notes)
 - [Documentation](#-documentation)
-- [Roadmap ideas](#-roadmap-ideas)
+- [Contributing & security](#-contributing--security)
 - [License](#-license)
 
 ---
@@ -175,7 +176,6 @@ All screenshots below were captured from the **live deployment** at <https://soc
 - **PWA-ready** — web app manifest, icons, service worker and `/healthz` health check.
 - **Demo mode** — when `DEMO_MODE` is enabled (default on serverless), the login page shows one-click demo tiles and forgot-password falls back to an inline reset link when email is not configured.
 - **Custom error pages** — friendly 401, 403, 404 and 500 templates.
-- **Legacy maintenance routes** — the original `/maintenance/*` bill ledger remains available alongside the newer `/billing/*` module.
 
 ---
 
@@ -193,7 +193,7 @@ All screenshots below were captured from the **live deployment** at <https://soc
 | **Email & monitoring** | Resend / Brevo HTTP APIs, Sentry SDK 2.19.2 — all optional no-ops when unset |
 | **Frontend** | Jinja2 templates, vanilla CSS (14 stylesheets, glassmorphism), vanilla ES6 JavaScript, service worker |
 | **Hosting** | Vercel Hobby (`vercel.json`, `run.py`) in the `sin1` region |
-| **Tests** | `unittest` + Flask test client, in-memory SQLite (105 tests) |
+| **Tests & CI** | `unittest` + Flask test client, in-memory SQLite (105 tests); GitHub Actions on Python 3.10–3.12 |
 
 ---
 
@@ -346,7 +346,7 @@ Copy `.env.example` to `.env` and adjust as needed. Everything except `SECRET_KE
 | Script | Purpose |
 | :--- | :--- |
 | `database/schema.sql` | Full DDL for all 27 tables (core, billing, complaints, notices, settings, auth). Safe to paste into TiDB / MySQL consoles. |
-| `database/seed.sql` | Seeds the 4 roles (Admin, Owner, Resident, Security). |
+| `database/seed.sql` | Seeds the 5 roles (Admin, Owner, Resident, Security, Staff). |
 | `database/migrations/` | Versioned SQL migrations (`001_initial_schema`, `002_owner_tenant_billing`, `003_razorpay_gateway`). |
 | `scripts/init_db.py` | **Fresh setup:** drops & recreates the database, loads the schema and seed, generates 10 towers × 64 flats (640 flats) and creates `admin`, `security`, `resident`. |
 | `scripts/apply_schema_updates.py` | **In-place upgrade:** idempotently adds the newer tables (`society_settings`, `password_reset_tokens`, `notice_reads`, `complaint_comments`, `complaint_attachments`) and columns (`billing_notifications.link`, `notices.is_pinned`, visitor gate-pass fields, complaint rating fields, etc.) to an existing database. Safe to re-run. |
@@ -425,8 +425,6 @@ Step-by-step guides:
 
 ## 📁 Project structure
 
-See [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md) for the exhaustive file-by-file reference.
-
 ```text
 SocietyConnect/
 ├── app/
@@ -464,7 +462,14 @@ SocietyConnect/
 │   └── verify_setup.py        # Environment & dependency check
 ├── tests/                     # 9 unittest suites (105 tests)
 ├── backups/                   # SQL backup output (git-ignored)
+├── .github/workflows/
+│   └── tests.yml              # CI: runs the test suite on Python 3.10, 3.11, 3.12
 ├── .env.example               # Environment template
+├── .gitattributes             # Line-ending & binary-file normalization
+├── .gitignore
+├── LICENSE                    # MIT License
+├── CONTRIBUTING.md            # Local setup, tests and PR checklist
+├── SECURITY.md                # Vulnerability reporting policy
 ├── requirements.txt           # Python dependencies
 ├── run.py                     # Primary runner (exports app for Vercel)
 ├── app.py                     # WSGI / Flask CLI compatibility shim
@@ -476,7 +481,7 @@ SocietyConnect/
 
 ## 🧭 Route map
 
-The app exposes **98 routes** across 12 blueprints. Highlights:
+The app exposes **98 routes**. The table below covers the 11 main blueprints; the original `/maintenance/*` ledger (3 routes) remains available for backward compatibility.
 
 | Blueprint | Prefix | Key routes | Access |
 | :--- | :--- | :--- | :--- |
@@ -491,7 +496,6 @@ The app exposes **98 routes** across 12 blueprints. Highlights:
 | **Complaints** | `/complaint` | `/`, `/add`, `/<id>`, `/assign/<id>`, `/start/<id>`, `/resolve/<id>`, `/reopen/<id>`, `/comment`, `/attachment`, `/rate`, `/my-jobs` | Role-based |
 | **Notices** | `/notice` | `/`, `/add`, `/pin/<id>`, `/delete/<id>`, `/read/<id>`, `/read-all` | Authenticated (manage: Admin) |
 | **Notifications** | `/notifications` | `/`, `/<id>/open`, `/<id>/delete`, `/read-all`, `/unread-count` | Authenticated |
-| **Maintenance** (legacy) | `/maintenance` | `/`, `/add_bill`, `/pay/<bill_id>` | Role-based |
 
 Full route and endpoint documentation: [docs/API_DOCUMENTATION.md](docs/API_DOCUMENTATION.md).
 
@@ -518,23 +522,18 @@ Full route and endpoint documentation: [docs/API_DOCUMENTATION.md](docs/API_DOCU
 | [docs/API_DOCUMENTATION.md](docs/API_DOCUMENTATION.md) | Complete route and endpoint specification |
 | [docs/DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md) | Local, Gunicorn/Nginx and Vercel deployment |
 | [docs/FREE_DEPLOYMENT.md](docs/FREE_DEPLOYMENT.md) | Free hosting with Vercel + TiDB Cloud + Supabase Storage |
-| [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md) | File-by-file project reference |
-| [database/documentation/DATABASE_SCHEMA.md](database/documentation/DATABASE_SCHEMA.md) | Table definitions and ERD |
+| [database/documentation/DATABASE_SCHEMA.md](database/documentation/DATABASE_SCHEMA.md) | All 27 tables, columns and relationships |
+| [database/migrations/README.md](database/migrations/README.md) | Migration history and how to add a new migration |
 
 ---
 
-## 🔮 Roadmap ideas
+## 🤝 Contributing & security
 
-These are suggestions — none are implemented yet:
-
-- **SMS / WhatsApp alerts** — notify residents of visitor arrivals, bill due dates and complaint updates.
-- **Events module UI** — the `events` table and model exist, but there are no routes or templates yet.
-- **Facility booking** — reservations for the clubhouse, sports courts and common areas.
-- **Automated late-fee scheduling** — Vercel has no built-in cron; trigger `apply_late_fees()` from an external scheduler or GitHub Actions.
-- **Multi-society tenancy** — the current schema models a single society profile per deployment.
+- **Contributing** — see [CONTRIBUTING.md](CONTRIBUTING.md) for local setup, the test command and the pull-request checklist. Bug reports and focused PRs are welcome.
+- **Security** — please report vulnerabilities privately as described in [SECURITY.md](SECURITY.md); do not open a public issue for security problems.
 
 ---
 
 ## 📄 License
 
-No `LICENSE` file is present in this repository. Please add one if you intend to open-source this project.
+Released under the [MIT License](LICENSE) © 2026 Naitik Gupta.
