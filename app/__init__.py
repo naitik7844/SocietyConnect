@@ -349,6 +349,3 @@ def create_app(config_class=Config):
         return redirect(url_for('home.index'))
 
     return app
-
-
-app = create_app()
