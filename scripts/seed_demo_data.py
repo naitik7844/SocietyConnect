@@ -509,6 +509,162 @@ def seed_demo_data():
                 )
                 print(f"Expected visitor gate pass GM-DEMO01 created for resident1 (Flat {r1[2]}).")
 
+        # 7. Demo complaints (in progress, resolved + rated, pending) so the
+        #    complaint registry, ticket conversation/rating and staff My Jobs have data.
+        now = datetime.utcnow()
+
+        def _user_id(username):
+            row = conn.execute(text("SELECT id FROM users WHERE username = :u"), {'u': username}).fetchone()
+            return row[0] if row else None
+
+        def _flat_of(username):
+            row = conn.execute(
+                text("SELECT r.flat_id FROM residents r JOIN users u ON u.id = r.user_id WHERE u.username = :u"),
+                {'u': username},
+            ).fetchone()
+            return row[0] if row else None
+
+        def _staff_id(username):
+            uid = _user_id(username)
+            if not uid:
+                return None
+            row = conn.execute(text("SELECT id FROM staff WHERE user_id = :uid"), {'uid': uid}).fetchone()
+            return row[0] if row else None
+
+        def _ago(**kwargs):
+            return now - timedelta(**kwargs)
+
+        demo_complaints = [
+            {
+                'title': 'Kitchen sink leaking under the cabinet',
+                'description': (
+                    "There is a steady drip from the drain pipe under the kitchen sink. Water is pooling in "
+                    "the cabinet and the wood is starting to swell.\n\nPlease send a plumber at the earliest."
+                ),
+                'category': 'Plumbing', 'created_by': 'owner1', 'flat_of': 'owner1', 'status': 'In Progress',
+                'assigned_staff': 'staff1', 'assigned_by': 'admin',
+                'created_at': _ago(days=1, hours=4), 'assigned_at': _ago(days=1, hours=2), 'updated_at': _ago(hours=6),
+                'history': [
+                    ('Created', None, 'Pending', 'owner1', None,
+                     'Complaint ticket filed under Plumbing category', _ago(days=1, hours=4)),
+                    ('Assigned', 'Pending', 'Assigned', 'admin', 'staff1',
+                     'Assigned to Suresh Kumar (Senior Plumber)', _ago(days=1, hours=2)),
+                    ('In Progress', 'Assigned', 'In Progress', 'staff1', 'staff1',
+                     'Work started by Suresh Kumar', _ago(hours=6)),
+                ],
+                'comments': [
+                    ('owner1', "Water is pooling under the sink cabinet. I've kept a bucket underneath for now.", _ago(hours=10)),
+                    ('staff1', "Opened the trap - the seal ring has worn out. I'll replace it with a new kit tomorrow morning around 10 AM.", _ago(hours=5)),
+                    ('owner1', "Thank you! I'll be home till 11 AM.", _ago(hours=4)),
+                ],
+            },
+            {
+                'title': 'Corridor tube light flickering near lift lobby',
+                'description': (
+                    "The tube light in the second-floor corridor near the lift lobby flickers all night. "
+                    "It is very bright and disturbing for the flats right next to it."
+                ),
+                'category': 'Electrical', 'created_by': 'resident1', 'flat_of': 'resident1', 'status': 'Resolved',
+                'assigned_staff': 'staff2', 'assigned_by': 'admin',
+                'created_at': _ago(days=3, hours=6), 'assigned_at': _ago(days=3, hours=5), 'updated_at': _ago(days=2, hours=12),
+                'resolved_at': _ago(days=2, hours=12), 'resolved_by': 'staff2',
+                'resolution_notes': (
+                    "Replaced the faulty choke and the 20W LED tube light. Tested for 30 minutes - no flicker."
+                ),
+                'rating': 5, 'feedback': 'Fixed the same day. Very polite electrician!',
+                'history': [
+                    ('Created', None, 'Pending', 'resident1', None,
+                     'Complaint ticket filed under Electrical category', _ago(days=3, hours=6)),
+                    ('Assigned', 'Pending', 'Assigned', 'admin', 'staff2',
+                     'Assigned to Anil Sharma (Electrician)', _ago(days=3, hours=5)),
+                    ('In Progress', 'Assigned', 'In Progress', 'staff2', 'staff2',
+                     'Work started by Anil Sharma', _ago(days=3, hours=4)),
+                    ('Resolved', 'In Progress', 'Resolved', 'staff2', 'staff2',
+                     "Replaced the faulty choke and the 20W LED tube light. Tested for 30 minutes - no flicker.",
+                     _ago(days=2, hours=12)),
+                ],
+                'comments': [
+                    ('resident1', 'The tube light near the lift lobby on the 2nd floor flickers all night.', _ago(days=3, hours=6)),
+                    ('staff2', 'Replaced the choke and tube light. All good now.', _ago(days=2, hours=12)),
+                    ('resident1', 'Confirmed, working perfectly. Thanks!', _ago(days=2, hours=11)),
+                ],
+            },
+            {
+                'title': 'Garbage not collected from B-wing lobby on Tuesday',
+                'description': (
+                    "The dry and wet waste bins in the B-wing ground floor lobby were not emptied on Tuesday "
+                    "morning. Please instruct the housekeeping team."
+                ),
+                'category': 'Cleaning', 'created_by': 'owner3', 'flat_of': 'owner3', 'status': 'Pending',
+                'created_at': _ago(hours=3), 'updated_at': _ago(hours=3),
+                'history': [
+                    ('Created', None, 'Pending', 'owner3', None,
+                     'Complaint ticket filed under Cleaning category', _ago(hours=3)),
+                ],
+                'comments': [],
+            },
+        ]
+
+        created_complaints = 0
+        for item in demo_complaints:
+            exists = conn.execute(
+                text("SELECT id FROM complaints WHERE title = :t LIMIT 1"), {'t': item['title']}
+            ).fetchone()
+            if exists:
+                continue
+            creator_id = _user_id(item['created_by'])
+            flat_id = _flat_of(item['flat_of'])
+            if not creator_id or not flat_id:
+                continue
+            assigned_staff_id = _staff_id(item['assigned_staff']) if item.get('assigned_staff') else None
+            result = conn.execute(
+                text(
+                    "INSERT INTO complaints (title, description, category, flat_id, created_by_user_id, "
+                    "assigned_to_staff_id, assigned_at, assigned_by_user_id, status, created_at, updated_at, "
+                    "resolution_notes, resolved_at, resolved_by_user_id, satisfaction_rating, satisfaction_feedback) "
+                    "VALUES (:title, :description, :category, :flat_id, :created_by, :assigned_staff_id, :assigned_at, "
+                    ":assigned_by, :status, :created_at, :updated_at, :resolution_notes, :resolved_at, :resolved_by, "
+                    ":rating, :feedback)"
+                ),
+                {
+                    'title': item['title'], 'description': item['description'], 'category': item['category'],
+                    'flat_id': flat_id, 'created_by': creator_id, 'assigned_staff_id': assigned_staff_id,
+                    'assigned_at': item.get('assigned_at'),
+                    'assigned_by': _user_id(item['assigned_by']) if item.get('assigned_by') else None,
+                    'status': item['status'], 'created_at': item['created_at'], 'updated_at': item['updated_at'],
+                    'resolution_notes': item.get('resolution_notes'), 'resolved_at': item.get('resolved_at'),
+                    'resolved_by': _user_id(item['resolved_by']) if item.get('resolved_by') else None,
+                    'rating': item.get('rating'), 'feedback': item.get('feedback'),
+                },
+            )
+            complaint_id = result.lastrowid
+            for action, prev_status, new_status, changed_by, staff_user, notes, when in item['history']:
+                conn.execute(
+                    text(
+                        "INSERT INTO complaint_history (complaint_id, action, previous_staff_id, assigned_staff_id, "
+                        "previous_status, new_status, changed_by_user_id, notes, created_at) "
+                        "VALUES (:cid, :action, :prev_staff, :staff, :prev_status, :new_status, :changed_by, :notes, :when)"
+                    ),
+                    {
+                        'cid': complaint_id, 'action': action, 'prev_staff': assigned_staff_id,
+                        'staff': assigned_staff_id if action != 'Created' else None,
+                        'prev_status': prev_status, 'new_status': new_status,
+                        'changed_by': _user_id(changed_by), 'notes': notes, 'when': when,
+                    },
+                )
+            for author, message, when in item.get('comments', []):
+                conn.execute(
+                    text(
+                        "INSERT INTO complaint_comments (complaint_id, user_id, message, created_at) "
+                        "VALUES (:cid, :uid, :msg, :when)"
+                    ),
+                    {'cid': complaint_id, 'uid': _user_id(author), 'msg': message, 'when': when},
+                )
+            created_complaints += 1
+
+        complaint_total = conn.execute(text("SELECT COUNT(*) FROM complaints")).scalar()
+        print(f"Demo complaints: {complaint_total} total ({created_complaints} added).")
+
         # Summary
         print("\n=== Demo accounts (login at /auth/login) ===")
         print(f"{'Username':<12} {'Password':<16} {'Role':<10} Details")
